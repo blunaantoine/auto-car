@@ -43,11 +43,17 @@ body {
   &::-webkit-scrollbar { display: none; }
 }
 
+@utility btn-lg {
+  @apply px-5 py-3 text-base;
+}
+
 @layer components {
   .btn-primary { @apply btn bg-linear-to-br from-ink to-ink-soft text-white shadow-sm hover:shadow-md hover:brightness-110; }
   .btn-accent { @apply btn bg-linear-to-br from-accent to-teal-600 text-white shadow-sm hover:shadow-md hover:brightness-110; }
   .btn-ghost { @apply btn border border-line bg-white text-ink shadow-xs hover:border-accent/40 hover:bg-paper; }
   .btn-danger { @apply btn border border-red-200 bg-white text-red-700 shadow-xs hover:bg-red-50; }
+  /* bouton secondaire posé sur fond sombre (héro) */
+  .btn-on-dark { @apply btn border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/20; }
 
   .input {
     @apply block w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-base text-gray-900 shadow-xs transition
