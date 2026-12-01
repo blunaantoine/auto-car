@@ -161,8 +161,8 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
               {!user ? (
                 <div className="space-y-3 text-sm">
                   <p className="text-muted">Créez un compte et alimentez votre portefeuille pour participer.</p>
-                  <Link href={`/connexion?next=/vehicules/${op.slug}`} className="btn-primary w-full">Se connecter</Link>
-                  <Link href="/inscription" className="btn-ghost w-full">Créer un compte</Link>
+                  <Link href="/inscription" className="btn-accent btn-lg w-full">Créer un compte</Link>
+                  <Link href={`/connexion?next=/vehicules/${op.slug}`} className="btn-ghost w-full">Se connecter</Link>
                 </div>
               ) : !user.emailVerifiedAt || user.status !== "ACTIVE" ? (
                 <Notice tone="warning">Votre compte doit être vérifié pour investir. <Link href="/verification" className="font-semibold underline">Vérifier mon compte</Link></Notice>

@@ -61,7 +61,7 @@ export default async function Gains({ searchParams }: { searchParams: Promise<{ 
                     ["Total récupérable", <strong key="t" className="text-ink">{formatMoney(s.claimable)}</strong>],
                   ]} />
                   {s.status === "CLAIMABLE" ? (
-                    <ActionForm action={claimAction} submitLabel="Réclamer mon capital et mes gains" submitClass="btn-accent w-full" confirm={`Créditer ${formatMoney(s.claimable)} sur votre portefeuille ?`}>
+                    <ActionForm action={claimAction} submitLabel="Réclamer mon capital et mes gains" submitClass="btn-accent btn-lg w-full" confirm={`Créditer ${formatMoney(s.claimable)} sur votre portefeuille ?`}>
                       <input type="hidden" name="settlementId" value={s.id} />
                     </ActionForm>
                   ) : (

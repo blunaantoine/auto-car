@@ -35,7 +35,7 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Effectuer un dépôt" subtitle="Par un agent local de votre pays. Votre portefeuille est crédité après vérification de la réception des fonds." />
+      <PageHeader title="Effectuer un dépôt" subtitle="Par un agent local — crédité après vérification de la réception." />
       {sp.declare && <div className="mb-6"><Notice tone="success">Dépôt déclaré. L&apos;agent va vérifier la réception ; vous serez notifié dès le crédit.</Notice></div>}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
