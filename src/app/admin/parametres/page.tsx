@@ -30,6 +30,7 @@ export default async function SettingsPage() {
             ["Règle de traitement des pertes", <Badge key="l" tone={settings.LOSS_RULE === "UNSET" ? "warning" : "success"}>{settings.LOSS_RULE}</Badge>],
             ["Dépôt minimum", formatMoney(settings.MIN_DEPOSIT)],
             ["Investissement minimum", formatMoney(settings.MIN_INVESTMENT)],
+            ["Retrait minimum", formatMoney(settings.MIN_WITHDRAWAL)],
             ["Version des conditions", settings.TERMS_VERSION],
             ["Seuil de validation financière des dépôts", formatMoney(settings.DEPOSIT_REVIEW_THRESHOLD)],
             ["Expiration d'une demande de dépôt", `${settings.DEPOSIT_EXPIRY_HOURS} h`],
@@ -44,6 +45,7 @@ export default async function SettingsPage() {
                     <option value="LOSS_RULE">Règle de perte</option>
                     <option value="MIN_DEPOSIT">Dépôt minimum</option>
                     <option value="MIN_INVESTMENT">Investissement minimum</option>
+                    <option value="MIN_WITHDRAWAL">Retrait minimum</option>
                     <option value="TERMS_VERSION">Version des conditions</option>
                     <option value="DEPOSIT_REVIEW_THRESHOLD">Seuil de validation des dépôts (FCFA)</option>
                     <option value="DEPOSIT_EXPIRY_HOURS">Expiration des demandes de dépôt (heures)</option>

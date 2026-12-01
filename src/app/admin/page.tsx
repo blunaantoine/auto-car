@@ -4,6 +4,7 @@ import { requireActor } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { formatMoney } from "@/lib/money";
 import { runReconciliation } from "@/lib/services/reconciliation";
+import { pendingWithdrawals } from "@/lib/services/withdrawals";
 import { Badge, PageHeader, Section, Stat, StatusBadge } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -11,12 +12,13 @@ export const metadata = { title: "Administration" };
 
 export default async function AdminHome() {
   const actor = await requireActor("backoffice.access");
-  const [investors, openOps, invested, pendingExpenses, closuresToValidate, checks] = await Promise.all([
+  const [investors, openOps, invested, pendingExpenses, closuresToValidate, pendingRetraits, checks] = await Promise.all([
     prisma.user.count({ where: { role: "INVESTOR" } }),
     prisma.operation.count({ where: { status: { notIn: ["CLOSED", "ARCHIVED", "CANCELLED", "DRAFT"] } } }),
     prisma.investment.aggregate({ where: { status: "ACTIVE" }, _sum: { amount: true } }),
     prisma.operationExpense.findMany({ where: { status: "PENDING" }, include: { operation: true }, orderBy: { createdAt: "asc" }, take: 10 }),
     prisma.operationClosure.findMany({ where: { status: "DRAFT" }, include: { operation: true } }),
+    can(actor.role, "withdrawals.review") ? pendingWithdrawals() : Promise.resolve([]),
     can(actor.role, "ledger.read") ? runReconciliation() : Promise.resolve([]),
   ]);
   return (
@@ -30,6 +32,12 @@ export default async function AdminHome() {
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <Section title="À traiter">
           <ul className="space-y-3 text-sm">
+            {pendingRetraits.map((w) => (
+              <li key={w.id} className="flex items-center justify-between gap-3">
+                <span>Retrait à payer : <span className="font-medium">{w.user.firstName} {w.user.lastName}</span> — <Link href="/admin/retraits" className="text-accent hover:underline">{formatMoney(w.amount)}</Link></span>
+                <Badge tone="warning">En attente</Badge>
+              </li>
+            ))}
             {closuresToValidate.map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-3">
                 <span>Clôture à valider : <Link href={`/admin/operations/${c.operationId}`} className="font-medium text-accent hover:underline">{c.operation.title}</Link></span>
@@ -42,7 +50,7 @@ export default async function AdminHome() {
                 <span className="tabular-nums">{formatMoney(e.amount)}</span>
               </li>
             ))}
-            {!closuresToValidate.length && !pendingExpenses.length && <li className="text-muted">Rien en attente.</li>}
+            {!closuresToValidate.length && !pendingExpenses.length && !pendingRetraits.length && <li className="text-muted">Rien en attente.</li>}
           </ul>
         </Section>
         {checks.length > 0 && (
