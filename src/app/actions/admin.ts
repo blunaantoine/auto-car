@@ -30,6 +30,7 @@ import {
 } from "@/lib/services/operations";
 import { discardClosureDraft, prepareClosure, validateClosure } from "@/lib/services/closure";
 import { creditDeposit } from "@/lib/services/wallet";
+import { processWithdrawal } from "@/lib/services/withdrawals";
 import { adminResetPassword, markEmailVerified, setUserStatus, updateUserProfile } from "@/lib/services/auth";
 import { updateSetting, type SettingKey } from "@/lib/services/settings";
 import { audit } from "@/lib/services/audit";
@@ -397,4 +398,20 @@ export async function addPhotoLinkAction(_: ActionState, fd: FormData): Promise<
     revalidatePath(`/admin/operations/${id}`);
     return links.length > 1 ? `${links.length} photos ajoutées.` : "Photo ajoutée.";
   });
+}
+
+export async function processWithdrawalAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const res = await runAction(async () => {
+    const actor = await requireActor("withdrawals.review");
+    await processWithdrawal(actor, {
+      id: String(fd.get("id") ?? ""),
+      decision: str(fd, "decision") === "PAID" ? "PAID" : "REJECTED",
+      paymentReference: str(fd, "paymentReference"),
+      note: str(fd, "note"),
+    });
+    return "Retrait traité.";
+  });
+  revalidatePath("/admin/retraits");
+  revalidatePath("/admin");
+  return res;
 }

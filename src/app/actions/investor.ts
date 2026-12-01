@@ -5,6 +5,7 @@ import { runAction, type ActionState } from "@/lib/actions";
 import { requireUser } from "@/lib/auth/session";
 import { invest } from "@/lib/services/investment";
 import { claimSettlement } from "@/lib/services/closure";
+import { requestWithdrawal } from "@/lib/services/withdrawals";
 import { getSetting } from "@/lib/services/settings";
 import { prisma } from "@/lib/db";
 import { parseMoney } from "@/lib/money";
@@ -43,6 +44,26 @@ export async function claimAction(_: ActionState, fd: FormData): Promise<ActionS
   if (done) {
     revalidatePath("/espace", "layout");
     redirect("/espace/gains?credite=1");
+  }
+  return res;
+}
+
+export async function withdrawAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  let done = false;
+  const res = await runAction(async () => {
+    const user = await requireUser();
+    const amount = parseMoney(String(fd.get("amount") ?? ""));
+    if (amount === null) throw new DomainError("INVALID", "Montant invalide.");
+    await requestWithdrawal(user.id, {
+      amount,
+      method: String(fd.get("method") ?? ""),
+      destination: String(fd.get("destination") ?? ""),
+    });
+    done = true;
+  });
+  if (done) {
+    revalidatePath("/espace", "layout");
+    redirect("/espace/retrait?demande=1");
   }
   return res;
 }
