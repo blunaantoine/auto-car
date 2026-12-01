@@ -53,6 +53,7 @@ model User {
   notifications     Notification[]
   agent             Agent?
   depositRequests   DepositRequest[]
+  withdrawals       WithdrawalRequest[] @relation("Withdrawals")
   loginEvents       LoginEvent[]
 }
 
@@ -561,4 +562,33 @@ model DepositRequest {
   @@index([agentId, status])
   @@index([userId])
   @@index([payerReference])
+}
+
+// ─────────────────────────────── Retraits investisseurs ───────────────────────────────
+
+enum WithdrawalStatus {
+  PENDING // demandé : montant réservé, en attente de paiement
+  PAID // payé : fonds sortis vers la destination
+  REJECTED // refusé : montant recrédité sur le portefeuille
+}
+
+model WithdrawalRequest {
+  id                  String           @id @default(cuid())
+  reference           String           @unique
+  userId              String
+  user                User             @relation("Withdrawals", fields: [userId], references: [id])
+  amount              BigInt // montant en XOF, réservé dès la demande
+  method              String
+  destination         String // numéro Mobile Money, IBAN…
+  status              WithdrawalStatus @default(PENDING)
+  note                String?
+  rejectReason        String?
+  processedById       String?
+  processedAt         DateTime?
+  ledgerTransactionId String?          @unique
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@index([userId])
+  @@index([status])
 }

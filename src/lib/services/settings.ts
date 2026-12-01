@@ -9,6 +9,7 @@ export const SETTING_DEFAULTS = {
   LOSS_RULE: "UNSET",
   MIN_DEPOSIT: "2500", // CDC §6.3
   MIN_INVESTMENT: "2500", // CDC §6.3
+  MIN_WITHDRAWAL: "2500",
   TERMS_VERSION: "CG-2026-11-v1",
   // au-delà de ce montant (XOF), un dépôt confirmé par l'agent doit être validé par un responsable financier
   DEPOSIT_REVIEW_THRESHOLD: "500000",
@@ -40,7 +41,7 @@ export async function updateSetting(actor: Actor, key: SettingKey, value: string
   if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
   if (key === "LOSS_RULE" && !(LOSS_RULES as readonly string[]).includes(value))
     throw new DomainError("INVALID", "Règle de perte inconnue.");
-  if (["MIN_DEPOSIT", "MIN_INVESTMENT", "DEPOSIT_REVIEW_THRESHOLD", "DEPOSIT_EXPIRY_HOURS"].includes(key) && !/^\d+$/.test(value))
+  if (["MIN_DEPOSIT", "MIN_INVESTMENT", "MIN_WITHDRAWAL", "DEPOSIT_REVIEW_THRESHOLD", "DEPOSIT_EXPIRY_HOURS"].includes(key) && !/^\d+$/.test(value))
     throw new DomainError("INVALID", "Montant invalide.");
   await prisma.$transaction(async (tx) => {
     const before = await getSetting(key, tx);
