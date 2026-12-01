@@ -23,6 +23,7 @@ export const PERMISSIONS = {
   "agent.access": ["AGENT"],
   "agents.manage": ["ADMIN", "SUPER_ADMIN"],
   "deposits.review": ["FINANCE", "SUPER_ADMIN"],
+  "withdrawals.review": ["FINANCE", "SUPER_ADMIN"],
   "rates.manage": ["FINANCE", "SUPER_ADMIN"],
 } as const satisfies Record<string, readonly Role[]>;
 

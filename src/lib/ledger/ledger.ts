@@ -13,6 +13,8 @@ import { DomainError } from "../errors";
 export const SYSTEM_ACCOUNTS = {
   COMPANY: "SYS:COMPANY",
   EXTERNAL: "SYS:EXTERNAL",
+  // fonds réservés pour les retraits en attente de paiement
+  WITHDRAWALS: "SYS:WITHDRAWALS",
 } as const;
 
 export interface EntryInput {
