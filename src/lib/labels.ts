@@ -1,4 +1,4 @@
-import type { ExpenseCategory, ExpenseStatus, LedgerTransactionType, SettlementStatus } from "@prisma/client";
+import type { ExpenseCategory, ExpenseStatus, LedgerTransactionType, SettlementStatus, WithdrawalStatus } from "@prisma/client";
 
 export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   ACQUISITION: "Acquisition",
@@ -34,6 +34,13 @@ export const SETTLEMENT_STATUS_LABELS: Record<SettlementStatus, string> = {
   PENDING_VALIDATION: "Clôture en validation",
   CLAIMABLE: "Réclamable",
   CLAIMED: "Crédité",
+};
+
+export const WITHDRAWAL_STATUS_LABELS: Record<WithdrawalStatus, string> = {
+  PENDING: "En attente",
+  COMPLETED: "Payé",
+  REJECTED: "Refusé",
+  CANCELLED: "Annulé",
 };
 
 export const formatDate = (d: Date | string | null | undefined) =>
