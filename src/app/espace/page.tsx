@@ -23,7 +23,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader title={`Bonjour ${user.firstName}`} subtitle="Votre portefeuille interne : chaque mouvement correspond à une écriture comptable traçable." actions={<Link href="/vehicules" className="btn-accent">Investir</Link>} />
+      <PageHeader title={`Bonjour ${user.firstName}`} subtitle="Votre solde, vos dépôts et vos retraits en un coup d'œil." actions={<Link href="/vehicules" className="btn-accent">Investir</Link>} />
       {bienvenue && <div className="mb-6"><Notice tone="success">Votre compte est vérifié. Alimentez votre portefeuille pour commencer à investir.</Notice></div>}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -59,11 +59,11 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
 
         <div className="space-y-6">
           <Section title="Alimenter mon portefeuille">
-            <div className="space-y-3 text-sm text-gray-700">
-              <p>Déposez par un agent local de votre pays (Mobile Money, virement…). Dépôt minimum : <strong>2 500 FCFA</strong>.</p>
-              <Link href="/espace/depot" className="btn-accent w-full">Effectuer un dépôt</Link>
-              <p className="text-xs text-muted">Votre référence personnelle : <span className="font-mono">{depositRef}</span></p>
+            <div className="grid grid-cols-2 gap-3">
+              <Link href="/espace/depot" className="btn-accent">Dépôt</Link>
+              <Link href="/espace/retrait" className="btn-primary">Retrait</Link>
             </div>
+            <p className="mt-3 text-xs text-muted">Dépôt via un agent local — référence <span className="font-mono">{depositRef}</span>. Retrait vers Mobile Money.</p>
           </Section>
 
           <Section title={`Notifications${unread ? ` (${unread})` : ""}`} actions={unread ? <form action={markNotificationsReadAction}><button className="text-xs font-semibold text-accent">Tout marquer lu</button></form> : null}>
