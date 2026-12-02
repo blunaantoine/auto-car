@@ -565,29 +565,30 @@ model DepositRequest {
 }
 
 enum WithdrawalStatus {
-  PENDING // demande enregistrée : les fonds sont déjà débités et bloqués jusqu'à décision
-  PAID // payé au bénéficiaire via Mobile Money / virement
-  REJECTED // refusée par le back-office : écriture inverse, fonds restitués
-  CANCELLED // annulée par l'investisseur : écriture inverse, fonds restitués
+  PENDING // demandée par l'investisseur, montant réservé sur son portefeuille
+  COMPLETED // transfert effectué vers le bénéficiaire
+  REJECTED // refusée par le back-office : montant recrédité (écriture inverse)
+  CANCELLED // annulée par l'investisseur : montant recrédité (écriture inverse)
 }
 
 model WithdrawalRequest {
-  id                  String           @id @default(cuid())
-  reference           String           @unique
-  userId              String
-  user                User             @relation(fields: [userId], references: [id])
-  amount              BigInt // en devise de référence (XOF)
-  provider            String // opérateur de réception (Orange Money, Wave, MTN…)
-  destination         String // numéro Mobile Money du bénéficiaire
-  status              WithdrawalStatus @default(PENDING)
-  rejectReason        String?
-  externalReference   String? // référence du transfert envoyé, saisie au paiement
-  ledgerTransactionId String?          @unique
-  processedById       String?
-  processedAt         DateTime?
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  id                 String           @id @default(cuid())
+  reference          String           @unique
+  userId             String
+  user               User             @relation(fields: [userId], references: [id])
+  amount             BigInt
+  provider           String // Flooz, T-Money, Orange Money, virement bancaire…
+  beneficiaryName    String
+  beneficiaryPhone   String
+  status             WithdrawalStatus @default(PENDING)
+  rejectReason       String?
+  processedById      String?
+  processedAt        DateTime?
+  payoutReference    String? // référence du transfert sortant donné par l'opérateur
+  debitTransactionId String?          @unique
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
-  @@index([userId, status])
-  @@index([status])
+  @@index([status, createdAt])
+  @@index([userId])
 }
