@@ -23,11 +23,24 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader title={`Bonjour ${user.firstName}`} subtitle="Votre solde, vos dépôts et vos retraits en un coup d'œil." actions={<Link href="/vehicules" className="btn-accent">Investir</Link>} />
+      <PageHeader title={`Bonjour ${user.firstName}`} actions={<Link href="/vehicules" className="btn-accent">Investir</Link>} />
       {bienvenue && <div className="mb-6"><Notice tone="success">Votre compte est vérifié. Alimentez votre portefeuille pour commencer à investir.</Notice></div>}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Solde disponible" value={formatMoney(summary.available)} hint="Investissable immédiatement" emphasis />
+      <div className="rounded-2xl bg-linear-to-br from-ink-deep via-ink to-ink-soft p-5 text-white shadow-lift sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-white/60">Solde disponible</div>
+            <div className="mt-1.5 text-4xl font-bold tabular-nums">{formatMoney(summary.available)}</div>
+            <div className="mt-1 text-xs text-white/60">Investissable immédiatement</div>
+          </div>
+          <div className="flex gap-2">
+            <Link href="/espace/depot" className="btn bg-white text-ink shadow-sm hover:bg-white/90">+ Dépôt</Link>
+            <Link href="/espace/retrait" className="btn bg-accent text-white shadow-sm hover:brightness-110">Retrait</Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <Stat label="Montants investis" value={formatMoney(summary.invested)} hint="Opérations en cours" />
         <Stat label="Réclamables" value={formatMoney(summary.claimable)} hint={summary.claimable > 0n ? <Link href="/espace/gains" className="font-semibold text-accent">Réclamer →</Link> : "Après clôture validée"} />
         <Stat label="En attente" value={formatMoney(summary.pending)} hint="Dépôts non confirmés : non investissables" />
@@ -58,12 +71,9 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
         </Section>
 
         <div className="space-y-6">
-          <Section title="Alimenter mon portefeuille">
-            <div className="grid grid-cols-2 gap-3">
-              <Link href="/espace/depot" className="btn-accent">Dépôt</Link>
-              <Link href="/espace/retrait" className="btn-primary">Retrait</Link>
-            </div>
-            <p className="mt-3 text-xs text-muted">Dépôt via un agent local — référence <span className="font-mono">{depositRef}</span>. Retrait vers Mobile Money.</p>
+          <Section title="Référence de dépôt">
+            <p className="text-sm text-muted">Communiquez cette référence à votre agent local pour alimenter votre portefeuille.</p>
+            <div className="mt-3 rounded-xl bg-accent-soft px-4 py-3 text-center font-mono text-lg font-bold tracking-wider text-ink">{depositRef}</div>
           </Section>
 
           <Section title={`Notifications${unread ? ` (${unread})` : ""}`} actions={unread ? <form action={markNotificationsReadAction}><button className="text-xs font-semibold text-accent">Tout marquer lu</button></form> : null}>
