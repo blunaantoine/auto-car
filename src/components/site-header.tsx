@@ -31,8 +31,7 @@ export async function SiteHeader() {
           </Link>
           <nav aria-label="Navigation principale" className="hidden items-center gap-1 lg:flex">
             <Link href="/vehicules" className={NAV_CLS}>Véhicules</Link>
-            <Link href="/comment-ca-marche" className={NAV_CLS}>Comment ça marche</Link>
-            <Link href="/risques" className={NAV_CLS}>Risques</Link>
+            <Link href="/comment-ca-marche" className={NAV_CLS}>Guide</Link>
             {user && user.role !== "AGENT" && <Link href="/espace" className={NAV_CLS}>Portefeuille</Link>}
             {user?.role === "AGENT" && <Link href="/agent" className={NAV_CLS}>Espace agent</Link>}
             {user && can(user.role, "backoffice.access") && <Link href="/admin" className={NAV_CLS}>Administration</Link>}
