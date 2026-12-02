@@ -36,7 +36,6 @@ Les données de démo contiennent l'exemple du CDC de bout en bout : opération 
 |---|---|
 | `DATABASE_URL` | Supabase → Connect → *Transaction pooler* (port 6543), en ajoutant `?pgbouncer=true&connection_limit=1` |
 | `DIRECT_URL` | Supabase → Connect → *Session pooler* (port 5432) |
-| `DEV_SHOW_VERIFICATION_CODES` | `true` sur la version test uniquement (aucun e-mail n'est envoyé) |
 | `SUPABASE_URL` | `https://pghuascoofqnaqslukec.supabase.co` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API Keys → clé secrète (envoi des photos, serveur uniquement) |
 
@@ -81,7 +80,7 @@ Agents de démonstration : `agent.lome@interglobe.test` (Togo), `agent.cotonou@i
 
 - **Dépôts** : par agents locaux (ci-dessus). Le crédit manuel par un responsable financier reste disponible pour les cas exceptionnels.
 - **Retraits** par agents et **commissions** d'agents : pas encore réalisés.
-- **E-mail / SMS** : aucun fournisseur n'est branché. Les codes de vérification sont écrits dans la console serveur et, en développement uniquement, affichés à l'écran (`DEV_SHOW_VERIFICATION_CODES`).
+- **E-mail / SMS** : aucun fournisseur n'est branché. Les codes de vérification ne sont jamais affichés à l'écran : ils sont uniquement écrits dans la console du serveur (Vercel → déploiement → Runtime Logs, ligne `[verification]`). En attendant un fournisseur e-mail, valider un compte depuis `/admin/utilisateurs` (« Vérifier le compte manuellement »).
 - **Photos et justificatifs** : on saisit des URL ou des références. Le stockage objet privé avec liens temporaires (§16) reste à faire.
 - **Devise de référence** : XOF (FCFA), montants entiers en `BigInt`. La multi-devise et les taux (§16) relèvent de la phase 3.
 - « Financement atteint » déclenché manuellement sous l'objectif : l'entreprise complète le montant manquant, et sa contribution E augmente d'autant (§2.1).

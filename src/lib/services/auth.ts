@@ -62,20 +62,22 @@ export async function register(input: RegisterInput) {
     await audit(tx, { id: u.id, role: u.role }, { action: "user.register", entityType: "User", entityId: u.id, after: { email, country: country.code } });
     return u;
   });
-  const code = await issueCode(user.id, "EMAIL");
-  return { user, code };
+  await issueCode(user.id, "EMAIL");
+  return { user };
 }
 
-/** Génère un code à usage unique (6 chiffres). Seul son hachage est conservé. */
-export async function issueCode(userId: string, purpose: VerificationPurpose): Promise<string> {
+/**
+ * Génère un code à usage unique (6 chiffres). Seul son hachage est conservé en base.
+ * Le code n'est jamais renvoyé à l'application : sans fournisseur e-mail/SMS branché,
+ * il est uniquement journalisé dans la console du serveur (logs Vercel).
+ */
+export async function issueCode(userId: string, purpose: VerificationPurpose): Promise<void> {
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await prisma.verificationCode.updateMany({ where: { userId, purpose, usedAt: null }, data: { usedAt: new Date() } });
   await prisma.verificationCode.create({
     data: { userId, purpose, codeHash: sha256(`${userId}:${code}`), expiresAt: new Date(Date.now() + CODE_TTL_MS) },
   });
-  // Pas de fournisseur e-mail/SMS branché dans le MVP : le code est journalisé côté serveur.
   if (process.env.NODE_ENV !== "test") console.info(`[verification] ${purpose} code pour ${userId} : ${code}`);
-  return code;
 }
 
 export async function verifyEmail(userId: string, code: string) {
