@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { registerAction } from "@/app/actions/auth";
-import { ActionForm, Field } from "@/components/action-form";
+import { ActionForm, Field, PasswordField } from "@/components/action-form";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Créer un compte" };
@@ -39,8 +39,8 @@ export default async function Register() {
             </select>
           </div>
           <Field label="Ville (facultatif)" name="city" autoComplete="address-level2" />
-          <Field label="Mot de passe" name="password" type="password" autoComplete="new-password" required minLength={10} hint="10 caractères minimum, avec des lettres et des chiffres." />
-          <Field label="Confirmer le mot de passe" name="passwordConfirm" type="password" autoComplete="new-password" required />
+          <PasswordField label="Mot de passe" name="password" autoComplete="new-password" required minLength={10} hint="10 caractères minimum, avec des lettres et des chiffres." />
+          <PasswordField label="Confirmer le mot de passe" name="passwordConfirm" autoComplete="new-password" required />
           <label className="flex items-start gap-3 text-sm">
             <input type="checkbox" name="terms" required className="mt-1 h-4 w-4" />
             <span>J&apos;accepte les conditions générales et j&apos;ai pris connaissance de la <Link href="/risques" className="font-semibold text-accent underline">politique de risques</Link>.</span>

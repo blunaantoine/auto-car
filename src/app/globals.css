@@ -24,6 +24,15 @@
 }
 
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+
+/* L'œil natif de certains navigateurs (Edge, Samsung Internet…) est masqué :
+   le site fournit sa propre icône œil sur chaque champ mot de passe
+   (composant PasswordField), ce qui évite deux yeux côte à côte dans Edge. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+
 body {
   background:
     radial-gradient(1100px 480px at 110% -120px, rgba(0, 112, 224, 0.07), transparent 60%),
