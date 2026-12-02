@@ -30,6 +30,7 @@ import {
 } from "@/lib/services/operations";
 import { discardClosureDraft, prepareClosure, validateClosure } from "@/lib/services/closure";
 import { creditDeposit } from "@/lib/services/wallet";
+import { reviewWithdrawal } from "@/lib/services/withdrawals";
 import { adminResetPassword, markEmailVerified, setUserStatus, updateUserProfile } from "@/lib/services/auth";
 import { updateSetting, type SettingKey } from "@/lib/services/settings";
 import { audit } from "@/lib/services/audit";
@@ -219,6 +220,18 @@ export async function creditDepositAction(_: ActionState, fd: FormData): Promise
     const tx = await creditDeposit(actor, { userId, ...d });
     revalidatePath(`/admin/utilisateurs/${userId}`);
     return `Dépôt crédité (transaction ${tx.reference}).`;
+  });
+}
+
+export async function reviewWithdrawalAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const actor = await requireActor("withdrawals.review");
+    const decision = str(fd, "decision") === "REJECTED" ? "REJECTED" : "COMPLETED";
+    await reviewWithdrawal(actor, str(fd, "withdrawalId"), decision, str(fd, "payoutReference") || null, str(fd, "reason"));
+    revalidatePath("/admin/retraits");
+    return decision === "COMPLETED"
+      ? "Retrait marqué comme payé : l'investisseur est notifié avec la référence du transfert."
+      : "Retrait rejeté : le montant réservé a été recrédité sur le portefeuille de l'investisseur.";
   });
 }
 
