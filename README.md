@@ -105,8 +105,7 @@ Agents de démonstration : `agent.lome@interglobe.test` (Togo), `agent.cotonou@i
 ## Structure
 
 ```
-prisma/            schéma, migrations (dont triggers d'immuabilité), seed
-database/sql/      structure + données de démonstration en SQL pur (VPS)
+prisma/            schéma, migrations (dont triggers d'immuabilité), seed, dumps SQL pour VPS (prisma/sql/)
 src/lib/domain/    règles pures : partage du bénéfice, états d'opération
 src/lib/ledger/    grand livre en partie double
 src/lib/services/  services métier (transactions SQL, audit, notifications)
