@@ -16,7 +16,7 @@ export async function SiteHeader() {
   ];
   if (user?.role === "AGENT") tabs.push({ href: "/agent", label: "Espace agent" });
   else if (user && can(user.role, "backoffice.access")) tabs.push({ href: "/admin", label: "Admin" });
-  else if (user) tabs.push({ href: "/espace", label: "Mon espace" });
+  else if (user) tabs.push({ href: "/espace", label: "Portefeuille" });
   else tabs.push({ href: "/connexion", label: "Connexion" });
 
   return (
@@ -33,7 +33,7 @@ export async function SiteHeader() {
             <Link href="/vehicules" className={NAV_CLS}>Véhicules</Link>
             <Link href="/comment-ca-marche" className={NAV_CLS}>Comment ça marche</Link>
             <Link href="/risques" className={NAV_CLS}>Risques</Link>
-            {user && user.role !== "AGENT" && <Link href="/espace" className={NAV_CLS}>Mon espace</Link>}
+            {user && user.role !== "AGENT" && <Link href="/espace" className={NAV_CLS}>Portefeuille</Link>}
             {user?.role === "AGENT" && <Link href="/agent" className={NAV_CLS}>Espace agent</Link>}
             {user && can(user.role, "backoffice.access") && <Link href="/admin" className={NAV_CLS}>Administration</Link>}
           </nav>
