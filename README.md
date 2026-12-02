@@ -48,6 +48,10 @@ Photos : bucket public `vehicle-photos` (5 Mo max, JPEG/PNG/WebP). Les images so
 2. Vérifier dans Vercel → Settings → Environment Variables que `DATABASE_URL` et `DIRECT_URL` existent toujours (et supprimer `DEV_SHOW_VERIFICATION_CODES` si présent).
 3. Les pages publiques restent consultables même si la base est injoignable (page d'accueil dégradée) ; le reste des pages affiche une page d'erreur française avec un bouton « Réessayer » au lieu du message brut.
 
+## Déploiement en production sur VPS (LWS)
+
+La base est recréée en SQL pur sur le serveur : `prisma/sql/01_structure.sql` (structure complète, triggers du grand livre, migrations enregistrées) puis, pour la démonstration, `prisma/sql/02_seed_demo.sql`. Les photos sont stockées sur le disque du VPS (`PHOTOS_DIR`), sans Supabase. Guide pas à pas : **[DEPLOIEMENT-VPS-LWS.md](DEPLOIEMENT-VPS-LWS.md)**.
+
 ## Tests
 
 ```bash
@@ -102,6 +106,7 @@ Agents de démonstration : `agent.lome@interglobe.test` (Togo), `agent.cotonou@i
 
 ```
 prisma/            schéma, migrations (dont triggers d'immuabilité), seed
+database/sql/      structure + données de démonstration en SQL pur (VPS)
 src/lib/domain/    règles pures : partage du bénéfice, états d'opération
 src/lib/ledger/    grand livre en partie double
 src/lib/services/  services métier (transactions SQL, audit, notifications)
