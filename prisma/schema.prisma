@@ -45,16 +45,16 @@ model User {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  sessions          Session[]
-  verificationCodes VerificationCode[]
-  ledgerAccount     LedgerAccount?
-  investments       Investment[]
-  settlements       InvestorSettlement[]
-  notifications     Notification[]
-  agent             Agent?
-  depositRequests   DepositRequest[]
+  sessions           Session[]
+  verificationCodes  VerificationCode[]
+  ledgerAccount      LedgerAccount?
+  investments        Investment[]
+  settlements        InvestorSettlement[]
+  notifications      Notification[]
+  agent              Agent?
+  depositRequests    DepositRequest[]
   withdrawalRequests WithdrawalRequest[]
-  loginEvents       LoginEvent[]
+  loginEvents        LoginEvent[]
 }
 
 model Session {
@@ -447,37 +447,6 @@ model Notification {
   @@index([userId, readAt])
 }
 
-// ─────────────────────────── Retraits (Mobile Money) ───────────────────────────
-
-enum WithdrawalStatus {
-  PENDING // demandée par l'investisseur, montant réservé sur son portefeuille
-  COMPLETED // transfert effectué vers le bénéficiaire
-  REJECTED // refusée par le back-office : montant recrédité (écriture inverse)
-  CANCELLED // annulée par l'investisseur : montant recrédité (écriture inverse)
-}
-
-model WithdrawalRequest {
-  id                 String             @id @default(cuid())
-  reference          String             @unique
-  userId             String
-  user               User               @relation(fields: [userId], references: [id])
-  amount             BigInt
-  provider           String // Flooz, T-Money, Orange Money, virement bancaire…
-  beneficiaryName    String
-  beneficiaryPhone   String
-  status             WithdrawalStatus   @default(PENDING)
-  rejectReason       String?
-  processedById      String?
-  processedAt        DateTime?
-  payoutReference    String? // référence du transfert sortant donné par l'opérateur
-  debitTransactionId String?            @unique
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-
-  @@index([status, createdAt])
-  @@index([userId])
-}
-
 // ─────────────────────────── Agents locaux & dépôts (CDC §9, §11, §12) ───────────────────────────
 
 enum AgentStatus {
@@ -593,4 +562,32 @@ model DepositRequest {
   @@index([agentId, status])
   @@index([userId])
   @@index([payerReference])
+}
+
+enum WithdrawalStatus {
+  PENDING // demande enregistrée : les fonds sont déjà débités et bloqués jusqu'à décision
+  PAID // payé au bénéficiaire via Mobile Money / virement
+  REJECTED // refusée par le back-office : écriture inverse, fonds restitués
+  CANCELLED // annulée par l'investisseur : écriture inverse, fonds restitués
+}
+
+model WithdrawalRequest {
+  id                  String           @id @default(cuid())
+  reference           String           @unique
+  userId              String
+  user                User             @relation(fields: [userId], references: [id])
+  amount              BigInt // en devise de référence (XOF)
+  provider            String // opérateur de réception (Orange Money, Wave, MTN…)
+  destination         String // numéro Mobile Money du bénéficiaire
+  status              WithdrawalStatus @default(PENDING)
+  rejectReason        String?
+  externalReference   String? // référence du transfert envoyé, saisie au paiement
+  ledgerTransactionId String?          @unique
+  processedById       String?
+  processedAt         DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@index([userId, status])
+  @@index([status])
 }
