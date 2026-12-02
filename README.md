@@ -41,7 +41,12 @@ Les données de démo contiennent l'exemple du CDC de bout en bout : opération 
 
 Photos : bucket public `vehicle-photos` (5 Mo max, JPEG/PNG/WebP). Les images sont réduites à 1920 px dans le navigateur avant l'envoi ; le serveur vérifie le vrai format du fichier.
 
-Pour une nouvelle migration : `DATABASE_URL=… DIRECT_URL=… npx prisma migrate deploy` depuis un poste qui a accès à Supabase.
+**Migrations automatiques** : le build Vercel exécute `prisma generate && prisma migrate deploy && next build`. Les nouvelles migrations s'appliquent donc à chaque déploiement, sans commande manuelle (éventuellement : `DATABASE_URL=… DIRECT_URL=… npx prisma migrate deploy` depuis un poste qui a accès à Supabase).
+
+**En cas d'erreur « Application error: a server-side exception… »** :
+1. Vérifier que le projet Supabase est bien actif (un projet gratuit est mis en pause après ~7 jours d'inactivité : bouton *Restore* dans le tableau de bord Supabase).
+2. Vérifier dans Vercel → Settings → Environment Variables que `DATABASE_URL` et `DIRECT_URL` existent toujours (et supprimer `DEV_SHOW_VERIFICATION_CODES` si présent).
+3. Les pages publiques restent consultables même si la base est injoignable (page d'accueil dégradée) ; le reste des pages affiche une page d'erreur française avec un bouton « Réessayer » au lieu du message brut.
 
 ## Tests
 

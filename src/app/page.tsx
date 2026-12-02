@@ -5,6 +5,15 @@ import { Empty } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
+async function loadFeatured() {
+  return prisma.operation.findMany({
+    where: { status: { in: ["FUNDING_OPEN", "FUNDED", "REPAIR", "ON_SALE"] } },
+    include: { vehicle: true },
+    orderBy: [{ status: "asc" }, { publishedAt: "desc" }],
+    take: 3,
+  });
+}
+
 const STEPS = [
   ["Sélection", "L'entreprise identifie un véhicule accidenté ou à remettre en état et établit un budget prévisionnel détaillé."],
   ["Financement", "L'opération est publiée. Vous investissez depuis votre portefeuille, à partir de 2 500 FCFA. L'entreprise apporte le reste."],
@@ -27,12 +36,16 @@ function CheckIcon() {
 }
 
 export default async function Home() {
-  const featured = await prisma.operation.findMany({
-    where: { status: { in: ["FUNDING_OPEN", "FUNDED", "REPAIR", "ON_SALE"] } },
-    include: { vehicle: true },
-    orderBy: [{ status: "asc" }, { publishedAt: "desc" }],
-    take: 3,
-  });
+  // La base peut être momentanément injoignable (projet Supabase en pause, réseau…) :
+  // la page d'accueil reste alors consultable sans la section « Opérations en vedette »
+  // au lieu de planter avec une erreur serveur.
+  let featured: Awaited<ReturnType<typeof loadFeatured>> = [];
+  let catalogueDisponible = true;
+  try {
+    featured = await loadFeatured();
+  } catch {
+    catalogueDisponible = false;
+  }
   return (
     <>
       <section className="relative overflow-hidden bg-linear-to-br from-ink-deep via-ink to-ink-soft text-white">
@@ -110,7 +123,9 @@ export default async function Home() {
           <h2 className="text-2xl font-bold text-ink">Opérations en vedette</h2>
           <Link href="/vehicules" className="text-sm font-semibold text-accent hover:underline">Tout le catalogue →</Link>
         </div>
-        {featured.length ? (
+        {!catalogueDisponible ? (
+          <Empty>Le catalogue est temporairement indisponible. Merci de réessayer dans quelques instants.</Empty>
+        ) : featured.length ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {featured.map((op) => <OperationCard key={op.id} op={op} />)}
           </div>
