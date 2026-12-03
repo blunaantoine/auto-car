@@ -75,7 +75,7 @@ VPS LWS ────────────────────────
   ├─ PgBouncer  : port 6432 public — TLS obligatoire, SCRAM, pool transaction
   ├─ PostgreSQL : localhost UNIQUEMENT — port 5432 fermé sur Internet
   ├─ Nginx      : 80/443 (autres sites du VPS : laredoute, maison-khan, …)
-  └─ UFW        : seuls 22, 80, 443, 6432 sont ouverts
+  └─ Pare-feu   : laissé inchangé — 5432 fermé, 6432 ouvert pour Vercel
 
 Migrations Prisma : exécutées DEPUIS le VPS, en localhost, rôle propriétaire.
 ```
@@ -85,7 +85,7 @@ Migrations Prisma : exécutées DEPUIS le VPS, en localhost, rôle propriétaire
 | Couche | Mesure |
 |---|---|
 | Réseau | PostgreSQL écoute sur `localhost` uniquement — **jamais** ouvert à Internet |
-| Pare-feu | UFW : 22 (SSH), 80/443 (web), 6432 (PgBouncer) — rien d'autre |
+| Pare-feu | Scripts non intrusifs : UFW jamais activé (le VPS héberge déjà messagerie, DNS, FTP, MariaDB) ; si UFW est déjà actif, seule la règle 6432 est ajoutée. 5432 est protégé par `listen_addresses = 'localhost'` |
 | Chiffrement | TLS obligatoire de bout en bout ; l'app vérifie le certificat (`sslmode=verify-full` : certificat Let's Encrypt **et** nom d'hôte contrôlés) |
 | Authentification | SCRAM-SHA-256 ; secret PostgreSQL jamais stocké en clair (extrait par PgBouncer depuis `pg_authid`) |
 | Autorisations | Rôle applicatif `interglobe_app` : `SELECT/INSERT/UPDATE/DELETE` sur les tables de la base uniquement — **aucun DDL**, aucune autre base |
@@ -115,7 +115,7 @@ cd vps/db
    VPS) et `interglobe_app` (applicatif limité — utilisé par Vercel). Évitez les
    caractères `'` ou `\` dans les mots de passe.
 
-2. **`02-pgbouncer.sh`** — PgBouncer + certificat TLS + pare-feu. Avant de
+2. **`02-pgbouncer.sh`** — PgBouncer + certificat TLS (pare-feu non modifié). Avant de
    l'exécuter, créez chez votre registrar l'enregistrement DNS
    **`db.ton-domaine.fr → IP-du-VPS`** (type A) :
 
@@ -124,14 +124,24 @@ cd vps/db
      CERT_EMAIL='vous@ton-domaine.fr' bash 02-pgbouncer.sh
    ```
 
-   Si le VPS héberge déjà des sites (laredoute, maison-khan), Nginx est
-   réutilisé sans toucher à leurs configurations ; l'étape ajoute seulement le
-   certificat du sous-domaine et ouvre le port 6432.
+   Si le VPS héberge déjà des sites et services (laredoute, maison-khan,
+   messagerie, DNS, FTP), rien d'existant n'est touché : l'étape ajoute un
+   vhost HTTP minimal pour valider le certificat et, si UFW est déjà actif,
+   seulement la règle 6432. Elle n'active **jamais** UFW — l'activer avec une
+   liste restreinte couperait la messagerie, le DNS et le FTP déjà présents.
 
 3. **`03-sauvegardes.sh`** — dump quotidien 03h30 + rétention 28 jours.
 
 4. **`04-tests.sh`** — à exécuter **depuis votre poste** (pas depuis le VPS) pour
    simuler ce que fera Vercel (voir §10).
+
+> **Note pour ce VPS multi-services** : le serveur fait déjà tourner une pile
+> complète (messagerie Postfix/Dovecot/Rspamd, DNS BIND, FTP, MariaDB du
+> panneau, plusieurs applications). Les scripts n'installent que PostgreSQL 16
+> et PgBouncer et ne modifient ni le pare-feu ni les services existants.
+> Remarque hors périmètre, sans urgence : MariaDB écoute publiquement sur le
+> port 3306 — à restreindre un jour (liaison sur `127.0.0.1` ou règle pare-feu)
+> depuis le panneau, une fois vérifié qu'aucun service distant ne l'utilise.
 
 Si la base est encore vide (première installation), chargez ensuite la structure
 SQL (déjà décrite dans `DEPLOIEMENT-VPS-LWS.md` §3) :
@@ -175,7 +185,7 @@ DIRECT_URL="postgresql://interglobe:MOT-DE-PASSE-OWNER@localhost:5432/interglobe
 | `src/app/api/sante-db/route.ts` | **Nouveau** : sonde de santé protégée par `DB_HEALTH_TOKEN` | Test réel du lien Vercel → VPS après chaque redéploiement |
 | `.env.example` | Section « Variante Vercel + VPS » | Documentation des variables, sans secret réel |
 | `vps/db/01-postgresql.sh` | **Nouveau** | Installation PostgreSQL locale + rôles + permissions limitées |
-| `vps/db/02-pgbouncer.sh` | **Nouveau** | PgBouncer TLS + pare-feu + hook de renouvellement du certificat |
+| `vps/db/02-pgbouncer.sh` | **Nouveau** | PgBouncer TLS + vhost de validation du certificat + pare-feu non intrusif + hook de renouvellement |
 | `vps/db/03-sauvegardes.sh` | **Nouveau** | Sauvegardes quotidiennes automatiques |
 | `vps/db/04-tests.sh` | **Nouveau** | Tests de connexion/CRUD/permissions depuis l'extérieur |
 | `ARCHITECTURE-VERCEL-VPS.md` | **Nouveau** (ce fichier) | Livrables de la mission |
@@ -250,4 +260,4 @@ le test 5 ; les tests 6-8 se vérifient dans l'application déployée.
 Next.js après modification du `build` — voir les commits. **Non validé (et je ne
 peux pas le faire depuis ici) :** tout ce qui touche votre VPS et votre Vercel —
 d'où le tableau ci-dessus à compléter. Recopiez-moi les sorties des tests et je
-confirmerai chaque étape avec vous avant de considérer la mission terminée.
+econfirmerai chaque étape avec vous avant de considérer la mission terminée.
