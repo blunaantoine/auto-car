@@ -2,8 +2,9 @@
 # ─── INTERGLOBE · Étape 2 : PgBouncer — porte TLS de la base, port 6432 ───
 #
 # Vercel se connecte ICI (chiffré, authentifié SCRAM) ; PgBouncer relaie vers
-# PostgreSQL en localhost. Le port 5432 reste fermé : seule cette porte 6432
-# est ouverte dans le pare-feu, avec TLS obligatoire.
+# PostgreSQL en localhost. 5432 n'est JAMAIS exposé (PostgreSQL n'écoute que
+# sur 127.0.0.1) et le pare-feu existant n'est pas modifié (voir étape 6) :
+# le script n'active jamais UFW pour ne pas couper les services déjà présents.
 #
 # Prérequis :
 #   - étape 1 exécutée (01-postgresql.sh) ;
@@ -15,24 +16,53 @@ set -euo pipefail
 DB_NAME="${DB_NAME:-interglobe}"
 DB_APP="${DB_APP:-interglobe_app}"
 DB_DOMAIN="${DB_DOMAIN:?Définissez le sous-domaine de la base : DB_DOMAIN='db.ton-domaine.fr' bash 02-pgbouncer.sh}"
-CERT_EMAIL="${CERT_EMAIL:-admin@${DB_DOMAIN%%.*}}"
+CERT_EMAIL="${CERT_EMAIL:-admin@${DB_DOMAIN#*.}}"
 
 export DEBIAN_FRONTEND=noninteractive
 apt update -qq
-apt install -y -qq nginx certbot python3-certbot-nginx pgbouncer
+apt install -y -qq nginx certbot python3-certbot-nginx pgbouncer curl
 
-# 1) Certificat TLS Let's Encrypt pour le sous-domaine de la base
+# 1) Vhost HTTP minimal pour le sous-domaine de la base : certbot --nginx a
+#    besoin d'un bloc serveur correspondant. Sans effet sur les autres sites.
+make_vhost() {
+  cat > "$1" <<VHOST
+# INTERGLOBE — sous-domaine de la base : validation Let's Encrypt uniquement.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${DB_DOMAIN};
+    location / { return 404; }
+}
+VHOST
+  if [ "$1" = "/etc/nginx/sites-available/interglobe-db.conf" ]; then
+    ln -sf "$1" /etc/nginx/sites-enabled/interglobe-db.conf
+  fi
+  nginx -t && systemctl reload nginx
+}
+
+vhost_ok() {
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: ${DB_DOMAIN}" http://127.0.0.1/)" = "404" ]
+}
+
+if ! vhost_ok; then
+  echo "→ Ajout d'un vhost HTTP minimal pour ${DB_DOMAIN} (validation Let's Encrypt)…"
+  make_vhost /etc/nginx/conf.d/interglobe-db.conf || true
+  vhost_ok || make_vhost /etc/nginx/sites-available/interglobe-db.conf
+  vhost_ok || { echo "✗ Vhost non actif : configuration nginx non standard — collez-moi la sortie."; exit 1; }
+fi
+
+# 2) Certificat TLS Let's Encrypt pour le sous-domaine de la base
 #    (validation HTTP — le DNS doit déjà pointer vers l'IP du VPS).
 certbot certonly --nginx -d "$DB_DOMAIN" --non-interactive --agree-tos \
   -m "$CERT_EMAIL" --keep-until-expiring
 
-# 2) Certificats copiés avec les droits pour PgBouncer (lancé en tant que « postgres »).
+# 3) Certificats copiés avec les droits pour PgBouncer (lancé en tant que « postgres »).
 install -o postgres -g postgres -m 640 \
   "/etc/letsencrypt/live/${DB_DOMAIN}/fullchain.pem" /etc/pgbouncer/fullchain.pem
 install -o postgres -g postgres -m 640 \
   "/etc/letsencrypt/live/${DB_DOMAIN}/privkey.pem" /etc/pgbouncer/privkey.pem
 
-# 3) Fichier d'authentification : secret SCRAM extrait du serveur PostgreSQL
+# 4) Fichier d'authentification : secret SCRAM extrait du serveur PostgreSQL
 #    (aucun mot de passe en clair sur le disque).
 sudo -u postgres psql -Atc \
   "SELECT rolname || ' ' || rolpassword FROM pg_authid WHERE rolname = '${DB_APP}';" \
@@ -40,7 +70,7 @@ sudo -u postgres psql -Atc \
 chown postgres:postgres /etc/pgbouncer/userlist.txt
 chmod 600 /etc/pgbouncer/userlist.txt
 
-# 4) Configuration de PgBouncer.
+# 5) Configuration de PgBouncer.
 cat > /etc/pgbouncer/pgbouncer.ini <<EOF
 ;; INTERGLOBE — porte TLS de la base : les clients Vercel se connectent ici.
 [databases]
@@ -75,17 +105,22 @@ EOF
 chown postgres:postgres /etc/pgbouncer/pgbouncer.ini
 chmod 640 /etc/pgbouncer/pgbouncer.ini
 
-# 5) Pare-feu : SSH + web + porte 6432 uniquement. 5432 reste fermé.
-if command -v ufw > /dev/null; then
-  ufw allow 22/tcp  > /dev/null || true
-  ufw allow 80/tcp  > /dev/null || true
-  ufw allow 443/tcp > /dev/null || true
+# 6) Pare-feu — NON intrusif : ce VPS héberge déjà d'autres services (messagerie
+#    Postfix/Dovecot, DNS BIND, FTP, MariaDB du panneau…). On n'active JAMAIS
+#    UFW ici : l'activer avec une liste restreinte couperait ces services.
+#    - UFW déjà actif  → on ajoute seulement la règle 6432 (rien d'autre ne change).
+#    - UFW inactif     → on ne touche à rien ; 5432 est de toute façon injoignable
+#      depuis Internet car PostgreSQL n'écoute que sur 127.0.0.1.
+if command -v ufw > /dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
   ufw allow 6432/tcp > /dev/null || true
-  ufw --force enable > /dev/null 2>&1 || true
-  echo "→ UFW actif : 22, 80, 443, 6432 ouverts — 5432 fermé."
+  echo "→ UFW déjà actif : règle 6432/tcp ajoutée — aucune autre règle modifiée."
+else
+  echo "→ UFW inactif : pare-feu laissé inchangé (volontaire — on ne coupe ni la"
+  echo "  messagerie, ni le DNS, ni le FTP déjà en écoute sur ce serveur)."
+  echo "  5432 reste injoignable depuis Internet : PostgreSQL n'écoute que sur 127.0.0.1."
 fi
 
-# 6) Démarrage automatique + rechargement au renouvellement du certificat.
+# 7) Démarrage automatique + rechargement au renouvellement du certificat.
 systemctl enable --now pgbouncer > /dev/null 2>&1 || true
 systemctl restart pgbouncer
 mkdir -p /etc/letsencrypt/renewal-hooks/deploy
