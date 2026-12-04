@@ -32,7 +32,7 @@ model User {
   id              String     @id @default(cuid())
   email           String     @unique
   phone           String?
-  firstName       String
+  firstName        String
   lastName        String
   passwordHash    String
   countryCode     String
@@ -175,7 +175,7 @@ model Operation {
   investorTarget        BigInt // montant recherché auprès des particuliers
   investorFunded        BigInt           @default(0) // P courant (maintenu dans la même transaction que l'investissement)
   minInvestment         BigInt
-  maxPerInvestor         BigInt?
+  maxPerInvestor        BigInt?
   estimatedDurationDays Int?
   // Réalisé
   acquisitionPrice      BigInt?
@@ -336,13 +336,13 @@ model InvestorSettlement {
   closureId           String
   closure             OperationClosure   @relation(fields: [closureId], references: [id], onDelete: Cascade)
   investmentId        String             @unique
-  investment          Investment          @relation(fields: [investmentId], references: [id])
+  investment          Investment         @relation(fields: [investmentId], references: [id])
   userId              String
   user                User               @relation(fields: [userId], references: [id])
   capital             BigInt
   result              BigInt // gain (>0) ou perte (<0)
   claimable           BigInt // capital + result
-  status              SettlementStatus    @default(PENDING_VALIDATION)
+  status              SettlementStatus   @default(PENDING_VALIDATION)
   claimedAt           DateTime?
   ledgerTransactionId String?            @unique
   ledgerTransaction   LedgerTransaction? @relation(fields: [ledgerTransactionId], references: [id])
@@ -428,7 +428,7 @@ model AuditLog {
   after      Json?
   reason     String?
   ip         String?
-  createdAt DateTime @default(now())
+  createdAt  DateTime @default(now())
 
   @@index([entityType, entityId])
   @@index([createdAt])
