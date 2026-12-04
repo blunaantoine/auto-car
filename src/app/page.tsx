@@ -36,7 +36,7 @@ function CheckIcon() {
 }
 
 export default async function Home() {
-  // La base peut être momentanément injoignable (projet Supabase en pause, réseau…) :
+  // La base peut être momentanément injoignable (réseau, redémarrage du VPS…) :
   // la page d'accueil reste alors consultable sans la section « Opérations en vedette »
   // au lieu de planter avec une erreur serveur.
   let featured: Awaited<ReturnType<typeof loadFeatured>> = [];

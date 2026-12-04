@@ -1,5 +1,4 @@
 "use client";
-
 import { useEffect } from "react";
 
 /**
@@ -29,7 +28,7 @@ export default function Error({
         <h1 className="mt-4 text-xl font-bold text-ink">Une erreur est survenue</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">
           Le service a rencontré un problème temporaire. Réessayez dans quelques instants ; si le problème persiste,
-          vérifiez que la base de données est bien accessible (projet Supabase actif) puis redéployez.
+          vérifiez que la base de données (VPS) est bien accessible puis redéployez.
         </p>
         {error.digest ? (
           <p className="mt-3 text-xs text-muted">
