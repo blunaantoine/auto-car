@@ -163,7 +163,7 @@ psql "postgresql://interglobe:MOT-DE-PASSE-OWNER@localhost:5432/interglobe" \
 ### Sur Vercel (Project Settings → Environment Variables — secrets côté serveur uniquement)
 
 | Variable | Valeur | Rôle |
-|---|---|
+|---|---|---|
 | `DATABASE_URL` | `postgresql://interglobe_app:MOT-DE-PASSE-APP@db.ton-domaine.fr:6432/interglobe?sslmode=verify-full&pgbouncer=true&connection_limit=5` | Connexion à la base du VPS (TLS + pool transaction) — données **et** fichiers |
 | `DIRECT_URL` | Recopier `DATABASE_URL` | Requise par le schéma Prisma ; les migrations ne s'exécutent plus depuis Vercel |
 | `DB_HEALTH_TOKEN` | Chaîne aléatoire longue (ex. `openssl rand -hex 32`) | Active la sonde `/api/sante-db` ; si vide, la sonde répond 401 |
