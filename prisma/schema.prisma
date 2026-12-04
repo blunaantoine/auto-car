@@ -8,8 +8,8 @@ generator client {
 
 datasource db {
   provider  = "postgresql"
-  url       = env("DATABASE_URL") // Supabase : pooler (port 6543, ?pgbouncer=true)
-  directUrl = env("DIRECT_URL") // Supabase : connexion directe/session (port 5432) pour les migrations
+  url       = env("DATABASE_URL") // VPS : PgBouncer TLS (port 6432, ?pgbouncer=true)
+  directUrl = env("DIRECT_URL") // VPS : connexion directe/session (port 5432) pour les migrations
 }
 
 // ─────────────────────────────── Comptes & accès ───────────────────────────────
@@ -175,7 +175,7 @@ model Operation {
   investorTarget        BigInt // montant recherché auprès des particuliers
   investorFunded        BigInt           @default(0) // P courant (maintenu dans la même transaction que l'investissement)
   minInvestment         BigInt
-  maxPerInvestor        BigInt?
+  maxPerInvestor         BigInt?
   estimatedDurationDays Int?
   // Réalisé
   acquisitionPrice      BigInt?
@@ -336,13 +336,13 @@ model InvestorSettlement {
   closureId           String
   closure             OperationClosure   @relation(fields: [closureId], references: [id], onDelete: Cascade)
   investmentId        String             @unique
-  investment          Investment         @relation(fields: [investmentId], references: [id])
+  investment          Investment          @relation(fields: [investmentId], references: [id])
   userId              String
   user                User               @relation(fields: [userId], references: [id])
   capital             BigInt
   result              BigInt // gain (>0) ou perte (<0)
   claimable           BigInt // capital + result
-  status              SettlementStatus   @default(PENDING_VALIDATION)
+  status              SettlementStatus    @default(PENDING_VALIDATION)
   claimedAt           DateTime?
   ledgerTransactionId String?            @unique
   ledgerTransaction   LedgerTransaction? @relation(fields: [ledgerTransactionId], references: [id])
@@ -428,7 +428,7 @@ model AuditLog {
   after      Json?
   reason     String?
   ip         String?
-  createdAt  DateTime @default(now())
+  createdAt DateTime @default(now())
 
   @@index([entityType, entityId])
   @@index([createdAt])
@@ -591,4 +591,22 @@ model WithdrawalRequest {
 
   @@index([status, createdAt])
   @@index([userId])
+}
+
+// ───────────────────────── Stockage des fichiers (VPS) ─────────────────────────
+// Les photos de véhicules et les preuves de dépôt sont stockées dans la base
+// PostgreSQL du VPS (BYTEA) — une seule sauvegarde pg_dump couvre tout.
+// Lecture publique : /api/photos/… ; lecture contrôlée : /api/fichiers/….
+
+model StoredFile {
+  id        String   @id @default(uuid())
+  bucket    String // "vehicle-photos" (public) | "deposit-proofs" (privé)
+  path      String // chemin logique, ex. "operations/<opId>/<uuid>.jpg" ou "deposits/<userId>/<uuid>.jpg"
+  mime      String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@unique([bucket, path])
+  @@index([bucket])
 }
