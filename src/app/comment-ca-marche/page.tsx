@@ -19,7 +19,7 @@ export default function HowItWorks() {
           return (
             <section key={t} className="card transition-shadow duration-200 hover:shadow-lift">
               <div className="flex items-center gap-3">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-linear-to-br from-accent to-teal-600 text-sm font-bold text-white shadow-sm" aria-hidden>{num}</span>
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-linear-to-br from-accent to-blue-600 text-sm font-bold text-white shadow-sm" aria-hidden>{num}</span>
                 <h2 className="font-semibold text-ink">{rest.join(". ")}</h2>
               </div>
               <p className="mt-3 text-sm leading-relaxed text-gray-700">{d}</p>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loginAction } from "@/app/actions/auth";
-import { ActionForm, Field } from "@/components/action-form";
+import { ActionForm, Field, PasswordField } from "@/components/action-form";
 import { Notice } from "@/components/ui";
 
 export const metadata = { title: "Connexion" };
@@ -24,7 +24,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <ActionForm action={loginAction} submitLabel="Se connecter" submitClass="btn-primary w-full py-3">
           <input type="hidden" name="next" value={next ?? ""} />
           <Field label="Adresse e-mail" name="email" type="email" autoComplete="email" required />
-          <Field label="Mot de passe" name="password" type="password" autoComplete="current-password" required />
+          <PasswordField label="Mot de passe" name="password" autoComplete="current-password" required />
         </ActionForm>
       </div>
     </div>

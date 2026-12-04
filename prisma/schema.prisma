@@ -45,15 +45,16 @@ model User {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  sessions          Session[]
-  verificationCodes VerificationCode[]
-  ledgerAccount     LedgerAccount?
-  investments       Investment[]
-  settlements       InvestorSettlement[]
-  notifications     Notification[]
-  agent             Agent?
-  depositRequests   DepositRequest[]
-  loginEvents       LoginEvent[]
+  sessions           Session[]
+  verificationCodes  VerificationCode[]
+  ledgerAccount      LedgerAccount?
+  investments        Investment[]
+  settlements        InvestorSettlement[]
+  notifications      Notification[]
+  agent              Agent?
+  depositRequests    DepositRequest[]
+  withdrawalRequests WithdrawalRequest[]
+  loginEvents        LoginEvent[]
 }
 
 model Session {
@@ -561,4 +562,33 @@ model DepositRequest {
   @@index([agentId, status])
   @@index([userId])
   @@index([payerReference])
+}
+
+enum WithdrawalStatus {
+  PENDING // demandée par l'investisseur, montant réservé sur son portefeuille
+  COMPLETED // transfert effectué vers le bénéficiaire
+  REJECTED // refusée par le back-office : montant recrédité (écriture inverse)
+  CANCELLED // annulée par l'investisseur : montant recrédité (écriture inverse)
+}
+
+model WithdrawalRequest {
+  id                 String           @id @default(cuid())
+  reference          String           @unique
+  userId             String
+  user               User             @relation(fields: [userId], references: [id])
+  amount             BigInt
+  provider           String // Flooz, T-Money, Orange Money, virement bancaire…
+  beneficiaryName    String
+  beneficiaryPhone   String
+  status             WithdrawalStatus @default(PENDING)
+  rejectReason       String?
+  processedById      String?
+  processedAt        DateTime?
+  payoutReference    String? // référence du transfert sortant donné par l'opérateur
+  debitTransactionId String?          @unique
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId])
 }

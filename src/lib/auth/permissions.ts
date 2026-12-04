@@ -10,6 +10,9 @@ export const PERMISSIONS = {
   "closure.prepare": ["ADMIN", "FINANCE", "SUPER_ADMIN"],
   "closure.validate": ["FINANCE", "SUPER_ADMIN"],
   "wallet.credit": ["FINANCE", "SUPER_ADMIN"],
+  // traiter les demandes de retrait des investisseurs (payé / rejeté) ; ADMIN inclus
+  // pour que le back-office complet puisse traiter les transferts sortants
+  "withdrawals.review": ["ADMIN", "FINANCE", "SUPER_ADMIN"],
   "users.manage": ["ADMIN", "SUPER_ADMIN"],
   "roles.manage": ["SUPER_ADMIN"],
   // gérer les comptes du personnel (admin, finance) et réinitialiser les mots de passe

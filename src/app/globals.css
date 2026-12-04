@@ -1,13 +1,14 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #16324f;
-  --color-ink-soft: #2b4a6b;
-  --color-ink-deep: #0c2136;
-  --color-accent: #1f7a7a;
-  --color-accent-soft: #e3f1f1;
-  --color-paper: #f6f8fa;
-  --color-line: #dfe5eb;
+  /* Palette PayPal : navy profond + bleu vif sur fond blanc */
+  --color-ink: #001c64;
+  --color-ink-soft: #003087;
+  --color-ink-deep: #001131;
+  --color-accent: #0070e0;
+  --color-accent-soft: #e8f1fc;
+  --color-paper: #f5f8fc;
+  --color-line: #e3eaf3;
   --color-muted: #5b6b7b;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
@@ -23,10 +24,19 @@
 }
 
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+
+/* L'œil natif de certains navigateurs (Edge, Samsung Internet…) est masqué :
+   le site fournit sa propre icône œil sur chaque champ mot de passe
+   (composant PasswordField), ce qui évite deux yeux côte à côte dans Edge. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+
 body {
   background:
-    radial-gradient(1100px 480px at 110% -120px, rgba(31, 122, 122, 0.08), transparent 60%),
-    radial-gradient(900px 420px at -10% 6%, rgba(22, 50, 79, 0.05), transparent 55%),
+    radial-gradient(1100px 480px at 110% -120px, rgba(0, 112, 224, 0.07), transparent 60%),
+    radial-gradient(900px 420px at -10% 6%, rgba(0, 60, 140, 0.05), transparent 55%),
     var(--color-paper);
   color: #1d2733;
 }
@@ -45,7 +55,7 @@ body {
 
 @layer components {
   .btn-primary { @apply btn bg-linear-to-br from-ink to-ink-soft text-white shadow-sm hover:shadow-md hover:brightness-110; }
-  .btn-accent { @apply btn bg-linear-to-br from-accent to-teal-600 text-white shadow-sm hover:shadow-md hover:brightness-110; }
+  .btn-accent { @apply btn bg-linear-to-br from-accent to-blue-600 text-white shadow-sm hover:shadow-md hover:brightness-110; }
   .btn-ghost { @apply btn border border-line bg-white text-ink shadow-xs hover:border-accent/40 hover:bg-paper; }
   .btn-danger { @apply btn border border-red-200 bg-white text-red-700 shadow-xs hover:bg-red-50; }
 
@@ -61,12 +71,12 @@ body {
   .table td { @apply border-b border-line/60 px-3 py-3 align-top; }
   .table tbody tr:last-child td { @apply border-b-0; }
   .progress-track { @apply h-2.5 w-full overflow-hidden rounded-full bg-ink/10; }
-  .progress-fill { @apply h-full rounded-full bg-linear-to-r from-accent via-teal-500 to-emerald-500 transition-[width] duration-700 ease-out; }
+  .progress-fill { @apply h-full rounded-full bg-linear-to-r from-sky-500 via-accent to-blue-700 transition-[width] duration-700 ease-out; }
   .prose-ig p { @apply mb-3 leading-relaxed; }
 }
 
 @media (hover: hover) {
-  .table tbody tr:hover { background-color: rgba(31, 122, 122, 0.045); }
+  .table tbody tr:hover { background-color: rgba(0, 112, 224, 0.05); }
 }
 
 @media (prefers-reduced-motion: reduce) {

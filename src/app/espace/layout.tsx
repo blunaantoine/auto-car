@@ -5,8 +5,9 @@ import { NavTabs } from "@/components/nav-tabs";
 const LINKS: [string, string][] = [
   ["/espace", "Portefeuille"],
   ["/espace/depot", "Dépôt"],
-  ["/espace/investissements", "Mes investissements"],
-  ["/espace/gains", "Mes gains"],
+  ["/espace/retrait", "Retrait"],
+  ["/espace/investissements", "Investissements"],
+  ["/espace/gains", "Gains"],
   ["/espace/securite", "Sécurité"],
 ];
 

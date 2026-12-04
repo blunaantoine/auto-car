@@ -11,12 +11,15 @@ export const metadata = { title: "Administration" };
 
 export default async function AdminHome() {
   const actor = await requireActor("backoffice.access");
-  const [investors, openOps, invested, pendingExpenses, closuresToValidate, checks] = await Promise.all([
+  const [investors, openOps, invested, pendingExpenses, closuresToValidate, pendingWithdrawals, checks] = await Promise.all([
     prisma.user.count({ where: { role: "INVESTOR" } }),
     prisma.operation.count({ where: { status: { notIn: ["CLOSED", "ARCHIVED", "CANCELLED", "DRAFT"] } } }),
     prisma.investment.aggregate({ where: { status: "ACTIVE" }, _sum: { amount: true } }),
     prisma.operationExpense.findMany({ where: { status: "PENDING" }, include: { operation: true }, orderBy: { createdAt: "asc" }, take: 10 }),
     prisma.operationClosure.findMany({ where: { status: "DRAFT" }, include: { operation: true } }),
+    can(actor.role, "withdrawals.review")
+      ? prisma.withdrawalRequest.findMany({ where: { status: "PENDING" }, include: { user: true }, orderBy: { createdAt: "asc" }, take: 10 })
+      : Promise.resolve([]),
     can(actor.role, "ledger.read") ? runReconciliation() : Promise.resolve([]),
   ]);
   return (
@@ -42,7 +45,13 @@ export default async function AdminHome() {
                 <span className="tabular-nums">{formatMoney(e.amount)}</span>
               </li>
             ))}
-            {!closuresToValidate.length && !pendingExpenses.length && <li className="text-muted">Rien en attente.</li>}
+            {pendingWithdrawals.map((w) => (
+              <li key={w.id} className="flex items-center justify-between gap-3">
+                <span>Retrait à traiter : <Link href="/admin/retraits" className="font-medium text-accent hover:underline">{w.user.firstName} {w.user.lastName}</Link> vers {w.provider}</span>
+                <span className="tabular-nums">{formatMoney(w.amount)}</span>
+              </li>
+            ))}
+            {!closuresToValidate.length && !pendingExpenses.length && !pendingWithdrawals.length && <li className="text-muted">Rien en attente.</li>}
           </ul>
         </Section>
         {checks.length > 0 && (

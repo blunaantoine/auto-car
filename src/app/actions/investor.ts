@@ -5,6 +5,7 @@ import { runAction, type ActionState } from "@/lib/actions";
 import { requireUser } from "@/lib/auth/session";
 import { invest } from "@/lib/services/investment";
 import { claimSettlement } from "@/lib/services/closure";
+import { cancelWithdrawal, requestWithdrawal } from "@/lib/services/withdrawals";
 import { getSetting } from "@/lib/services/settings";
 import { prisma } from "@/lib/db";
 import { parseMoney } from "@/lib/money";
@@ -45,6 +46,33 @@ export async function claimAction(_: ActionState, fd: FormData): Promise<ActionS
     redirect("/espace/gains?credite=1");
   }
   return res;
+}
+
+export async function requestWithdrawalAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const user = await requireUser();
+    const amount = parseMoney(String(fd.get("amount") ?? ""));
+    if (amount === null) throw new DomainError("INVALID", "Montant invalide.");
+    const r = await requestWithdrawal(user.id, {
+      amount,
+      provider: String(fd.get("provider") ?? ""),
+      beneficiaryName: String(fd.get("beneficiaryName") ?? ""),
+      beneficiaryPhone: String(fd.get("beneficiaryPhone") ?? ""),
+    });
+    revalidatePath("/espace");
+    revalidatePath("/espace/retrait");
+    return `Demande ${r.reference} enregistrée : le montant est réservé sur votre portefeuille et sera transféré après vérification par notre équipe.`;
+  });
+}
+
+export async function cancelWithdrawalAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  return runAction(async () => {
+    const user = await requireUser();
+    await cancelWithdrawal(user.id, String(fd.get("withdrawalId")));
+    revalidatePath("/espace");
+    revalidatePath("/espace/retrait");
+    return "Demande annulée : le montant réservé a été recrédité sur votre portefeuille.";
+  });
 }
 
 export async function markNotificationsReadAction() {
