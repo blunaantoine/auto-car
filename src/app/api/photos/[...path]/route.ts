@@ -1,7 +1,8 @@
-// Photos publiques des véhicules — mode stockage local (PHOTOS_DIR), sans Supabase.
-// Équivalent du bucket public Supabase : lecture seule, cache long, contenu typé.
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+// Photos publiques des véhicules — stockées dans la base PostgreSQL du VPS.
+// Lecture sans authentification (catalogue public), mais chemin immuable et
+// infalsifiable (identifiants aléatoires), contenu typé, cache long.
+import { prisma } from "@/lib/db";
+import { PHOTO_BUCKET, safePath } from "@/lib/storage";
 
 const CONTENT_TYPES: Record<string, string> = {
   jpg: "image/jpeg",
@@ -12,27 +13,20 @@ const CONTENT_TYPES: Record<string, string> = {
 
 export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path: segments } = await params;
-  const root = process.env.PHOTOS_DIR?.trim();
-  if (!root || !segments?.length) return new Response("Not found", { status: 404 });
+  // Chemin logique sûr (segments simples, jamais de traversée de répertoire).
+  const path = safePath(segments ?? []);
+  const ext = path?.split(".").pop()?.toLowerCase() ?? "";
+  const type = path && CONTENT_TYPES[ext];
+  if (!path || !type) return new Response("Not found", { status: 404 });
 
-  // Un seul segment plat : uuid.ext (jamais de traversée de répertoire).
-  const name = path.basename(segments[segments.length - 1]);
-  if (!name || name === "." || name === ".." || name.startsWith(".") || name.includes("/") || name.includes("\\"))
-    return new Response("Not found", { status: 404 });
-  const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  const type = CONTENT_TYPES[ext];
-  if (!type) return new Response("Not found", { status: 404 });
+  const file = await prisma.storedFile.findUnique({
+    where: { bucket_path: { bucket: PHOTO_BUCKET, path } },
+    select: { data: true, mime: true },
+  });
+  // Type annoncé par l'extension = type réel enregistré à l'envoi, sinon 404.
+  if (!file || file.mime !== type) return new Response("Not found", { status: 404 });
 
-  const base = path.resolve(root, "public");
-  const abs = path.resolve(base, name);
-  if (!abs.startsWith(base + path.sep)) return new Response("Not found", { status: 404 });
-
-  try {
-    const data = await readFile(abs);
-    return new Response(new Uint8Array(data), {
-      headers: { "Content-Type": type, "Cache-Control": "public, max-age=31536000, immutable" },
-    });
-  } catch {
-    return new Response("Not found", { status: 404 });
-  }
+  return new Response(new Uint8Array(file.data), {
+    headers: { "Content-Type": type, "Cache-Control": "public, max-age=31536000, immutable" },
+  });
 }
