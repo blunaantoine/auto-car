@@ -32,7 +32,7 @@ model User {
   id              String     @id @default(cuid())
   email           String     @unique
   phone           String?
-  firstName        String
+  firstName       String
   lastName        String
   passwordHash    String
   countryCode     String
@@ -441,7 +441,7 @@ model Notification {
   title     String
   body      String
   link      String?
-  readAt    DateTime?
+  readAt     DateTime?
   createdAt DateTime  @default(now())
 
   @@index([userId, readAt])
