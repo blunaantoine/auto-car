@@ -18,18 +18,21 @@ existante n'a été modifiée ou supprimée.
 |---|---|
 | Framework | Next.js **15.5** (App Router) + React 19 + TypeScript, Tailwind CSS 4 |
 | ORM | **Prisma 6.19**, client unique partagé (`src/lib/db.ts`), utilisé par **26 modules** |
-| Base de données | **PostgreSQL** (cible 16) ; aujourd'hui Supabase (pooler transaction + session) |
+| Base de données | **PostgreSQL 17** sur le VPS (localhost) + PgBouncer TLS (port 6432) — le pooler Supabase a été retiré |
 | Accès aux données | Server Components + Server Actions interrogent Prisma **directement** ; pas d'API REST métier (seules 2 routes de service de fichiers : `/api/photos`, `/api/fichiers`) |
 | Authentification | Session maison : cookie `ig_session` + bcryptjs, vérification côté serveur |
-| Stockage de fichiers | Photos : Supabase Storage **ou** disque local (`PHOTOS_DIR`) selon les variables |
-| Déploiement actuel | Vercel (région `cdg1` — Paris, cf. `vercel.json`) + Supabase |
+| Stockage de fichiers | **Table `StoredFile` dans PostgreSQL** (BYTEA) : photos de véhicules et preuves de dépôt — plus aucun service externe |
+| Déploiement actuel | Vercel (région `cdg1` — Paris, cf. `vercel.json`) + VPS LWS |
 | Build | `prisma generate && prisma migrate deploy && next build` |
 
 ### Incompatibilités identifiées avec l'environnement serverless de Vercel
 
-1. **Disque éphémère** : `PHOTOS_DIR` (photos sur le disque) est **impossible sur
-   Vercel** → il faut conserver Supabase Storage pour les photos (aucun changement
-   de code : le choix se fait par variables d'environnement).
+1. **Disque éphémère** : écrire les fichiers sur le disque (`PHOTOS_DIR`) est
+   **impossible sur Vercel** → les fichiers sont stockés **dans la base
+   PostgreSQL du VPS** (table `StoredFile`, colonne `BYTEA`), servis par les
+   routes applicatives `/api/photos/…` (public, cache long) et
+   `/api/fichiers/…` (privé, contrôle par session). Une seule sauvegarde
+   `pg_dump` couvre données et fichiers ; plus aucune dépendance externe.
 2. **Migrations au build** : `prisma migrate deploy` dans le build exige que la
    base soit joignable depuis Vercel à chaque déploiement, et les migrations ont
    besoin d'une connexion en mode session (incompatible avec le pool transaction).
@@ -50,8 +53,10 @@ L'alternative étudiée (une API backend REST sur le VPS, appelée par Vercel) a
   (Server Components + Server Actions) — contradiction avec la règle « ne réécris
   pas toute l'application sans justification », avec un risque de régression sur
   toute la logique métier (grand livre, transactions, audit) ;
-- le projet utilise **déjà** le modèle « connexion Postgres distante par pooler »
-  avec Supabase : passer au VPS ne change que la chaîne de connexion, pas le code ;
+- le projet utilisait **déjà** le modèle « connexion Postgres distante par
+  pooler » avec le pooler Supabase : passer au VPS n'a changé que la chaîne de
+  connexion, pas le code (Supabase a depuis été entièrement retiré, Storage
+  compris) ;
 - niveau sécurité, les deux options sont équivalentes quand la connexion directe
   est chiffrée (TLS), authentifiée (SCRAM) et limitée (rôle dédié) — c'est mis en
   place ci-dessous.
@@ -68,12 +73,13 @@ obligatoire, SCRAM-SHA-256, rôle à droits limités et pool borné. La région 
 Navigateur
    │ HTTPS
    ▼
-Vercel (Next.js, région cdg1)                 Supabase Storage
-   │  DATABASE_URL (TLS, port 6432)            (photos uniquement)
-   ▼                                           ▲
-VPS LWS ───────────────────────────────────────┘ (service_role, HTTPS)
+Vercel (Next.js, région cdg1)
+   │  DATABASE_URL (TLS, port 6432) — données ET fichiers (StoredFile)
+   ▼
+VPS LWS
   ├─ PgBouncer  : port 6432 public — TLS obligatoire, SCRAM, pool transaction
   ├─ PostgreSQL : localhost UNIQUEMENT — port 5432 fermé sur Internet
+  │                └─ table StoredFile : photos (publiques) + preuves (privées)
   ├─ Nginx      : 80/443 (autres sites du VPS : laredoute, maison-khan, …)
   └─ Pare-feu   : laissé inchangé — 5432 fermé, 6432 ouvert pour Vercel
 
@@ -90,7 +96,7 @@ Migrations Prisma : exécutées DEPUIS le VPS, en localhost, rôle propriétaire
 | Authentification | SCRAM-SHA-256 ; secret PostgreSQL jamais stocké en clair (extrait par PgBouncer depuis `pg_authid`) |
 | Autorisations | Rôle applicatif `interglobe_app` : `SELECT/INSERT/UPDATE/DELETE` sur les tables de la base uniquement — **aucun DDL**, aucune autre base |
 | Pool | `max_client_conn=200`, `default_pool_size=15`, `max_db_connections=40` : les requêtes abusives sont bornées |
-| Sauvegardes | Dump quotidien automatique, rétention 28 jours, procédure de restauration testable |
+| Sauvegardes | Dump quotidien automatique (données **et** fichiers), rétention 28 jours, restauration testable (`05-restauration.sh`) |
 
 ## 3. Installation du VPS — 4 scripts
 
@@ -157,12 +163,14 @@ psql "postgresql://interglobe:MOT-DE-PASSE-OWNER@localhost:5432/interglobe" \
 ### Sur Vercel (Project Settings → Environment Variables — secrets côté serveur uniquement)
 
 | Variable | Valeur | Rôle |
-|---|---|---|
-| `DATABASE_URL` | `postgresql://interglobe_app:MOT-DE-PASSE-APP@db.ton-domaine.fr:6432/interglobe?sslmode=verify-full&pgbouncer=true&connection_limit=5` | Connexion à la base du VPS (TLS + pool transaction) |
+|---|---|
+| `DATABASE_URL` | `postgresql://interglobe_app:MOT-DE-PASSE-APP@db.ton-domaine.fr:6432/interglobe?sslmode=verify-full&pgbouncer=true&connection_limit=5` | Connexion à la base du VPS (TLS + pool transaction) — données **et** fichiers |
 | `DIRECT_URL` | Recopier `DATABASE_URL` | Requise par le schéma Prisma ; les migrations ne s'exécutent plus depuis Vercel |
-| `SUPABASE_URL` | URL du projet Supabase (inchangée) | Photos uniquement (Storage) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Clé service_role (inchangée, secrète) | Upload des photos |
 | `DB_HEALTH_TOKEN` | Chaîne aléatoire longue (ex. `openssl rand -hex 32`) | Active la sonde `/api/sante-db` ; si vide, la sonde répond 401 |
+
+> **À supprimer sur Vercel** (plus utilisées depuis la migration du stockage en
+> base) : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`. Aucune variable de
+> stockage n'est nécessaire : les fichiers sont dans la base.
 
 Aucun secret dans le code, le `.env.example` (placeholders seulement) ou GitHub.
 Les variables existantes propres à l'application restent inchangées.
@@ -183,14 +191,18 @@ DIRECT_URL="postgresql://interglobe:MOT-DE-PASSE-OWNER@localhost:5432/interglobe
 |---|---|---|
 | `package.json` | `build` : `prisma generate && next build` (migrate deploy retiré) | Les migrations ne s'exécutent plus depuis Vercel (§1-2) ; `db:deploy` reste disponible pour le VPS |
 | `src/app/api/sante-db/route.ts` | **Nouveau** : sonde de santé protégée par `DB_HEALTH_TOKEN` | Test réel du lien Vercel → VPS après chaque redéploiement |
-| `.env.example` | Section « Variante Vercel + VPS » | Documentation des variables, sans secret réel |
-| `vps/db/01-postgresql.sh` | **Nouveau** | Installation PostgreSQL locale + rôles + permissions limitées |
-| `vps/db/02-pgbouncer.sh` | **Nouveau** | PgBouncer TLS + vhost de validation du certificat + pare-feu non intrusif + hook de renouvellement |
-| `vps/db/03-sauvegardes.sh` | **Nouveau** | Sauvegardes quotidiennes automatiques |
-| `vps/db/04-tests.sh` | **Nouveau** | Tests de connexion/CRUD/permissions depuis l'extérieur |
-| `ARCHITECTURE-VERCEL-VPS.md` | **Nouveau** (ce fichier) | Livrables de la mission |
-
-Aucun fichier métier (composants, actions, services, schéma Prisma) n'a été modifié.
+| `prisma/migrations/20261204120000_files_in_db/` | **Nouveau** : table `StoredFile` (bucket, chemin, type MIME, taille, BYTEA) + index unique + droits du rôle applicatif | Stockage des fichiers dans la base — remplace Supabase Storage et le disque |
+| `prisma/migrations/20261204120100_vps_no_rls/` | **Nouveau** : RLS désactivée sur toutes les tables | Sans politique RLS, le rôle applicatif (non propriétaire) ne voyait aucune ligne ; PostgreSQL n'est pas exposé publiquement (PgBouncer TLS + rôles) |
+| `prisma/sql/01_structure.sql` | Les 2 nouvelles migrations incluses (avec checksums) | Installation fraîche identique à `prisma migrate deploy` |
+| `prisma/schema.prisma` | Modèle `StoredFile` ; commentaires VPS | Source de vérité du schéma |
+| `src/lib/storage.ts` | **Réécrit** : le stockage EST la base (plus de mode Supabase, plus de disque) | Un seul mécanisme, testable, sauvegardé avec les données |
+| `src/app/api/photos/[...path]/route.ts` | Sert les fichiers depuis la base (avant : disque) | Identique en mode Vercel et VPS |
+| `src/app/api/fichiers/[...path]/route.ts` | Sert les preuves depuis la base (avant : disque) | Contrôle par session inchangé |
+| `.env.example` | Suppression de `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `PHOTOS_DIR` | Plus aucune variable de stockage |
+| `tests/integration/photos.test.ts` | Réécrit pour le stockage en base + tests du service `/api/photos` | Vérification réelle du nouveau mécanisme |
+| `vps/db/01-postgresql.sh` à `04-tests.sh` | Scripts d'installation VPS (inchangés) ; `04-tests.sh` couvre aussi `StoredFile` | Installation et vérification |
+| `vps/db/05-restauration.sh` | **Nouveau** : test de restauration (base + fichiers) sur base jetable | Sauvegardes prouvées restaurables |
+| `ARCHITECTURE-VERCEL-VPS.md` | Ce fichier | Livrables de la mission |
 
 ## 6. Procédure de déploiement
 
@@ -201,16 +213,21 @@ Aucun fichier métier (composants, actions, services, schéma Prisma) n'a été 
 5. Vercel : renseigner les variables (§4), puis « Redeploy » (le build ne touche
    plus la base ; il ne peut donc plus échouer pour cause de base injoignable).
 6. Vercel : tester la sonde (§10, test 5) et parcourir l'application.
-7. Ancien Vercel/Supabase : tant que les tests ne passent pas, **ne supprimez
-   rien** (Supabase garde vos données ; il reste utilisé pour le Storage des photos).
+7. Supabase : après que les tests 1-8 **et** les tests fichiers (11-12) passent,
+   supprimez `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` sur Vercel puis le
+   projet Supabase lui-même — plus rien ne l'utilise.
 
 ## 7. Sauvegarde et restauration
 
 - **Automatique** : `pg_dump -Fc` quotidien à 03h30 dans `/var/backups/interglobe/`,
-  purge au-delà de 28 jours (`03-sauvegardes.sh`).
+  purge au-delà de 28 jours (`03-sauvegardes.sh`) — couvre les données **et** les
+  fichiers (table `StoredFile`).
 - **Manuelle avant toute opération risquée** :
   `sudo -u postgres pg_dump -Fc -f /var/backups/interglobe/interglobe-manuel.dump interglobe`
-- **Restauration — toujours sur une base jetable d'abord** :
+- **Test de restauration (à faire après l'installation puis de temps en temps)** :
+  `bash vps/db/05-restauration.sh` — dump frais, restauration sur base jetable,
+  comparaison des contenus (y compris `StoredFile`), nettoyage.
+- **Restauration réelle — toujours sur une base jetable d'abord** :
   ```bash
   createdb -O interglobe interglobe_restauration
   pg_restore -d interglobe_restauration /var/backups/interglobe/interglobe-AAAA-MM-JJ.dump
@@ -254,7 +271,11 @@ le test 5 ; les tests 6-8 se vérifient dans l'application déployée.
 | 6 | Authentification utilisateurs | Connexion d'un compte réel sur le site Vercel | session créée, redirection OK | ☐ à exécuter |
 | 7 | Gestion des erreurs réseau | Arrêter PgBouncer (`systemctl stop pgbouncer`) puis recharger la page | page d'erreur propre (digest), puis rétablie après `start` | ☐ à exécuter |
 | 8 | Persistance après redéploiement | « Redeploy » dans Vercel puis refaire les tests 5-6 | identiques | ☐ à exécuter |
+| 11 | Envoi et lecture d'une photo | Back-office → fiche d'une opération → envoyer une photo | URL `/api/photos/…`, image affichée (en-têtes `image/jpeg` + cache) | ☐ à exécuter |
+| 12 | Preuve de dépôt privée | Déclarer un dépôt avec capture, puis consulter en agent/back-office | affichée pour l'agent et le staff ; 401/403 pour un autre compte | ☐ à exécuter |
+| 13 | Persistance fichiers après redémarrage VPS | `reboot` du VPS puis recharger la photo du test 11 | toujours servie (dans la base, pas sur un disque éphémère) | ☐ à exécuter |
 | + | Migrations Prisma | VPS : `npx prisma migrate deploy` | « already applied » (structure SQL) ou nouvelle migration appliquée | ☐ à exécuter |
+| + | Test de restauration | VPS : `bash vps/db/05-restauration.sh` | « RESTAURATION VALIDÉE » | ☐ à exécuter |
 
 **Validé côté code (par moi, en local) :** compilation TypeScript et build
 Next.js après modification du `build` — voir les commits. **Non validé (et je ne
