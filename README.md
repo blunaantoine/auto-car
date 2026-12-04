@@ -3,7 +3,7 @@
 Plateforme d'investissement participatif dans l'achat, la remise en état et la revente de véhicules.
 Base : *Cahier des charges fonctionnel et technique v1.2 (novembre 2026)*.
 
-**Stack** : Next.js 15 (App Router, Server Actions) · TypeScript · PostgreSQL 16 · Prisma 6 · Tailwind CSS 4 · Vitest.
+**Stack** : Next.js 15 (App Router, Server Actions) · TypeScript · PostgreSQL 17 · Prisma 6 · Tailwind CSS 4 · Vitest.
 
 ## Démarrage
 
@@ -26,36 +26,29 @@ Comptes de démonstration (mot de passe `Demo2026interglobe`) :
 
 Les données de démo contiennent l'exemple du CDC de bout en bout : opération clôturée, B = 600 000 FCFA, et 540 000 FCFA réclamables par Ama.
 
-## Déploiement de test (Vercel + Supabase)
+## Déploiement (Vercel + VPS LWS)
 
-- **Base** : projet Supabase `interglobe-test` (région Paris, eu-west-3). Le schéma est appliqué, les migrations sont enregistrées dans `_prisma_migrations`, et les données de démo sont chargées.
-- **Sécurité Supabase** : l'API REST publique (clé `anon`) n'a accès à aucune table : RLS est activé sans politique et les droits de `anon`/`authenticated` sont retirés. Seul le serveur Next.js y accède, via Prisma.
-- **Vercel** : importer le dépôt, framework Next.js, région `cdg1` (fixée dans `vercel.json`). Variables d'environnement :
+- **Application** : Vercel (région `cdg1`, fixée dans `vercel.json`). Le build n'exécute **pas** les migrations.
+- **Base** : PostgreSQL 17 sur le VPS, en localhost, exposée uniquement via PgBouncer TLS (port 6432) — le rôle applicatif n'a ni DDL ni autre base. Guide complet : **[ARCHITECTURE-VERCEL-VPS.md](ARCHITECTURE-VERCEL-VPS.md)**.
+- **Fichiers** (photos de véhicules, preuves de dépôt) : stockés **dans la base** (table `StoredFile`), servis par `/api/photos/…` (public, cache long) et `/api/fichiers/…` (privé, session + permissions). Plus aucun service de stockage externe.
+- **Variables Vercel** : `DATABASE_URL` (PgBouncer TLS, `?sslmode=verify-full&pgbouncer=true&connection_limit=5`), `DIRECT_URL` (copie), `DB_HEALTH_TOKEN` (sonde `/api/sante-db`).
+- **Migrations** : depuis le VPS uniquement (rôle propriétaire) : `npx prisma migrate deploy`. Sur une base vide : `psql -1 -v ON_ERROR_STOP=1 -f prisma/sql/01_structure.sql` (+ `02_seed_demo.sql` pour la démo).
 
-| Variable | Valeur |
-|---|---|
-| `DATABASE_URL` | Supabase → Connect → *Transaction pooler* (port 6543), en ajoutant `?pgbouncer=true&connection_limit=1` |
-| `DIRECT_URL` | Supabase → Connect → *Session pooler* (port 5432) |
-| `SUPABASE_URL` | `https://pghuascoofqnaqslukec.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API Keys → clé secrète (envoi des photos, serveur uniquement) |
-
-Photos : bucket public `vehicle-photos` (5 Mo max, JPEG/PNG/WebP). Les images sont réduites à 1920 px dans le navigateur avant l'envoi ; le serveur vérifie le vrai format du fichier.
-
-**Migrations automatiques** : le build Vercel exécute `prisma generate && prisma migrate deploy && next build`. Les nouvelles migrations s'appliquent donc à chaque déploiement, sans commande manuelle (éventuellement : `DATABASE_URL=… DIRECT_URL=… npx prisma migrate deploy` depuis un poste qui a accès à Supabase).
+Photos : JPEG/PNG/WebP, 4 Mo max, réduites à 1920 px dans le navigateur avant l'envoi ; le serveur vérifie le vrai format du fichier (octets d'en-tête). Sauvegarde unique : le `pg_dump` quotidien couvre données **et** fichiers.
 
 **En cas d'erreur « Application error: a server-side exception… »** :
-1. Vérifier que le projet Supabase est bien actif (un projet gratuit est mis en pause après ~7 jours d'inactivité : bouton *Restore* dans le tableau de bord Supabase).
-2. Vérifier dans Vercel → Settings → Environment Variables que `DATABASE_URL` et `DIRECT_URL` existent toujours (et supprimer `DEV_SHOW_VERIFICATION_CODES` si présent).
+1. Vérifier sur le VPS : `systemctl status postgresql pgbouncer` (le port 5432 reste fermé, seul 6432 est ouvert).
+2. Vérifier dans Vercel → Settings → Environment Variables que `DATABASE_URL` existe toujours.
 3. Les pages publiques restent consultables même si la base est injoignable (page d'accueil dégradée) ; le reste des pages affiche une page d'erreur française avec un bouton « Réessayer » au lieu du message brut.
 
 ## Déploiement en production sur VPS (LWS)
 
-La base est recréée en SQL pur sur le serveur : `prisma/sql/01_structure.sql` (structure complète, triggers du grand livre, migrations enregistrées) puis, pour la démonstration, `prisma/sql/02_seed_demo.sql`. Les photos sont stockées sur le disque du VPS (`PHOTOS_DIR`), sans Supabase. Guide pas à pas : **[DEPLOIEMENT-VPS-LWS.md](DEPLOIEMENT-VPS-LWS.md)**.
+La base est recréée en SQL pur sur le serveur : `prisma/sql/01_structure.sql` (structure complète, triggers du grand livre, migrations enregistrées) puis, pour la démonstration, `prisma/sql/02_seed_demo.sql`. Les fichiers (photos, preuves) sont stockés dans la base elle-même (table `StoredFile`) — aucune dépendance externe, sauvegarde unique. Guide pas à pas : **[DEPLOIEMENT-VPS-LWS.md](DEPLOIEMENT-VPS-LWS.md)**.
 
 ## Tests
 
 ```bash
-npm test               # 44 tests : unitaires + intégration sur PostgreSQL (TEST_DATABASE_URL)
+npm test               # 78 tests : unitaires + intégration sur PostgreSQL (TEST_DATABASE_URL)
 npm run lint           # vérification TypeScript
 ```
 
@@ -90,7 +83,7 @@ Agents de démonstration : `agent.lome@interglobe.test` (Togo), `agent.cotonou@i
 - **Dépôts** : par agents locaux (ci-dessus). Le crédit manuel par un responsable financier reste disponible pour les cas exceptionnels.
 - **Retraits** par agents et **commissions** d'agents : pas encore réalisés.
 - **E-mail / SMS** : aucun fournisseur n'est branché. Les codes de vérification ne sont jamais affichés à l'écran : ils sont uniquement écrits dans la console du serveur (Vercel → déploiement → Runtime Logs, ligne `[verification]`). En attendant un fournisseur e-mail, valider un compte depuis `/admin/utilisateurs` (« Vérifier le compte manuellement »).
-- **Photos et justificatifs** : on saisit des URL ou des références. Le stockage objet privé avec liens temporaires (§16) reste à faire.
+- **Photos et justificatifs** : fichiers (JPEG/PNG/WebP, 4 Mo max) stockés dans la base et servis par des routes contrôlées ; le justificatif d'une dépense reste une référence saisie.
 - **Devise de référence** : XOF (FCFA), montants entiers en `BigInt`. La multi-devise et les taux (§16) relèvent de la phase 3.
 - « Financement atteint » déclenché manuellement sous l'objectif : l'entreprise complète le montant manquant, et sa contribution E augmente d'autant (§2.1).
 - Annulation possible jusqu'à « Financement atteint » ; elle rembourse automatiquement chaque investisseur.
