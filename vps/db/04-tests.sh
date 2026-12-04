@@ -46,8 +46,18 @@ else
   echo "   → ATTENTION : le DDL est passé ! Vérifiez les permissions (étape 1)."
 fi
 
-echo "== 5. Sonde applicative Vercel (après déploiement de l'application) =="
+echo "== 5. Fichiers stockés dans la base (table StoredFile : photos, preuves) =="
+if psql "$URL" -Atc 'SELECT count(*) FROM "StoredFile";' 2>&1; then
+  echo "   → PASS (lecture des fichiers par le rôle applicatif)"
+else
+  echo "   → FAIL : la migration 20261204120000_files_in_db n'est pas appliquée ?"
+fi
+
+echo "== 6. Sonde applicative Vercel (après déploiement de l'application) =="
 echo "   curl 'https://VOTRE-APP.vercel.app/api/sante-db?token=VALEUR-DE-DB_HEALTH_TOKEN'"
 echo "   Réponse attendue : {\"ok\":true,\"latenceMs\":...,\"postgresql\":\"PostgreSQL 16…\"}"
+echo "   Photos publiques : curl -I 'https://VOTRE-APP.vercel.app/api/photos/operations/<id>/<fichier>.jpg'"
+echo "   → Content-Type: image/jpeg, Cache-Control: public, max-age=31536000, immutable"
+echo "   Test complet de restauration (sauvegardes) : bash vps/db/05-restauration.sh"
 echo ""
 echo "Rapport : recopiez ces résultats dans ARCHITECTURE-VERCEL-VPS.md §10 (rapport de tests)."
