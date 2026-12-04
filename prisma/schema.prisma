@@ -441,7 +441,7 @@ model Notification {
   title     String
   body      String
   link      String?
-  readAt     DateTime?
+  readAt    DateTime?
   createdAt DateTime  @default(now())
 
   @@index([userId, readAt])
