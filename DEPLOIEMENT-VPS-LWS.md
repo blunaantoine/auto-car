@@ -130,23 +130,26 @@ cp .env.example .env && nano .env
 # VPS : les deux variables valent la même URL locale (pas de pooler pgbouncer)
 DATABASE_URL="postgresql://interglobe:MOT_DE_PASSE@localhost:5432/interglobe"
 DIRECT_URL="postgresql://interglobe:MOT_DE_PASSE@localhost:5432/interglobe"
-
-# Photos sur le disque du VPS (Supabase laissé vide → stockage local activé)
-SUPABASE_URL=""
-SUPABASE_SERVICE_ROLE_KEY=""
-PHOTOS_DIR="/var/local/interglobe/photos"
+# Fichiers (photos, preuves) : stockés dans la base elle-même (table StoredFile)
+# — aucune variable de stockage, aucun dossier à créer, tout est sauvegardé par pg_dump.
 ```
 
-Créer le dossier photos et compiler :
+Compiler :
 
 ```bash
-sudo mkdir -p /var/local/interglobe/photos && sudo chown -R $USER /var/local/interglobe/photos
 npm ci
-npm run build   # prisma generate && prisma migrate deploy && next build
+npm run build   # prisma generate && next build
 ```
 
-Le `prisma migrate deploy` du build est sans effet si la base vient du SQL
-(`_prisma_migrations` déjà renseignée) — c'est voulu et sans risque.
+Le build ne contient pas `prisma migrate deploy` (les migrations se font à part,
+ci-dessous) : il peut donc tourner même si PostgreSQL est momentanément arrêté.
+
+Migrations (rôle propriétaire, en localhost) :
+
+```bash
+npx prisma migrate deploy
+# ou, sur une base encore vide : psql -1 -v ON_ERROR_STOP=1 -d interglobe -f prisma/sql/01_structure.sql
+```
 
 ## 5. Exécuter en continu (pm2)
 
@@ -171,7 +174,7 @@ sudo nano /etc/nginx/sites-available/interglobe
 server {
     listen 80;
     server_name votre-domaine.fr;
-    client_max_body_size 6M;   # photos jusqu'à 5 Mo
+    client_max_body_size 6M;   # photos/preuves jusqu'à 4 Mo
 
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -224,7 +227,8 @@ pg_restore -d interglobe_test_restore /var/backups/interglobe/interglobe-AAAA-MM
 cd /chemin/vers/auto-car
 git pull
 npm ci
-npm run build   # applique les nouvelles migrations automatiquement
+npx prisma migrate deploy   # les nouvelles migrations (rôle propriétaire)
+npm run build
 pm2 restart interglobe
 ```
 
@@ -234,6 +238,6 @@ pm2 restart interglobe
 |---|---|
 | Page « erreur serveur » | `pm2 logs interglobe` — souvent `DATABASE_URL` incorrect ou PostgreSQL arrêté (`systemctl status postgresql`) |
 | `psql: error: authentication failed` | Mot de passe du rôle dans la chaîne de connexion / `.env` |
-| Upload de photo refusé | `PHOTOS_DIR` absent du `.env`, ou dossier non accessible en écriture |
+| Upload de photo refusé | Base injoignable (`systemctl status postgresql`) ; au-delà de 4 Mo ou d'un format non image (JPEG/PNG/WebP), c'est un refus volontaire |
 | Migrations qui s'appliquent au build | Normal : seulement les **nouvelles** (`_prisma_migrations` conservé) |
 | Site inaccessible | `nginx -t`, statut du site (`sites-enabled`), certificat (`certbot renew --dry-run`) |
