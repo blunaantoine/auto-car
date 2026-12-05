@@ -1,4 +1,8 @@
 // Inscription, vérification, connexion et sessions — CDC §5.
+// Note : la vérification d'e-mail a été retirée du parcours d'inscription —
+// les comptes sont actifs et vérifiés dès leur création. Les fonctions
+// issueCode/verifyEmail restent disponibles (page dormante, assistance,
+// future réinitialisation de mot de passe).
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { VerificationPurpose } from "@prisma/client";
@@ -56,20 +60,23 @@ export async function register(input: RegisterInput) {
         passwordHash,
         countryCode: country.code,
         city: input.city?.trim() || null,
+        // Vérification e-mail retirée : compte actif et vérifié dès l'inscription.
+        status: "ACTIVE",
+        emailVerifiedAt: new Date(),
       },
     });
     await getUserWallet(tx, u.id);
     await audit(tx, { id: u.id, role: u.role }, { action: "user.register", entityType: "User", entityId: u.id, after: { email, country: country.code } });
     return u;
   });
-  await issueCode(user.id, "EMAIL");
   return { user };
 }
 
 /**
  * Génère un code à usage unique (6 chiffres). Seul son hachage est conservé en base.
  * Le code n'est jamais renvoyé à l'application : sans fournisseur e-mail/SMS branché,
- * il est uniquement journalisé dans la console du serveur (logs Vercel).
+ * il est uniquement journalisé dans la console du serveur.
+ * (Plus utilisé à l'inscription — conservé pour l'assistance et la réinitialisation.)
  */
 export async function issueCode(userId: string, purpose: VerificationPurpose): Promise<void> {
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -202,7 +209,7 @@ export async function updateUserProfile(actor: Actor, userId: string, input: Pro
   });
 }
 
-/** Validation manuelle du compte (ex. code non reçu), après vérification par l'assistance. */
+/** Validation manuelle du compte (ex. comptes historiques non vérifiés), après vérification par l'assistance. */
 export async function markEmailVerified(actor: Actor, userId: string, reason: string) {
   requirePermission(actor, "users.manage");
   if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");

@@ -28,7 +28,8 @@ export async function registerAction(_: ActionState, fd: FormData): Promise<Acti
     await setSessionCookie(token);
     done = true;
   });
-  if (done) redirect("/verification");
+  // Vérification e-mail retirée : l'utilisateur est connecté directement dans son espace.
+  if (done) redirect("/espace?bienvenue=1");
   return res;
 }
 
@@ -38,7 +39,8 @@ export async function loginAction(_: ActionState, fd: FormData): Promise<ActionS
     const { user, token } = await login(String(fd.get("email") ?? ""), String(fd.get("password") ?? ""), await requestMeta());
     await setSessionCookie(token);
     const next = String(fd.get("next") ?? "");
-    target = !user.emailVerifiedAt ? "/verification" : next.startsWith("/") && !next.startsWith("//") ? next : user.role === "INVESTOR" ? "/espace" : user.role === "AGENT" ? "/agent" : "/admin";
+    // Vérification e-mail retirée : connexion directe vers l'espace selon le rôle.
+    target = next.startsWith("/") && !next.startsWith("//") ? next : user.role === "INVESTOR" ? "/espace" : user.role === "AGENT" ? "/agent" : "/admin";
   });
   if (target) redirect(target);
   return res;
