@@ -8,7 +8,6 @@ import { runAction, str, type ActionState } from "@/lib/actions";
 import { requireActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { EXPENSE_CATEGORY_LABELS } from "@/lib/labels";
-import { parseMoney } from "@/lib/money";
 import { DomainError } from "@/lib/errors";
 import {
   addExpense,
@@ -26,8 +25,6 @@ import {
   addOperationPhotoUrl,
   removeOperationPhoto,
   setCoverPhoto,
-  normalizePhotoUrl,
-  type OperationInput,
 } from "@/lib/services/operations";
 import { discardClosureDraft, prepareClosure, validateClosure } from "@/lib/services/closure";
 import { creditDeposit } from "@/lib/services/wallet";
@@ -36,59 +33,8 @@ import { adminResetPassword, markEmailVerified, setUserStatus, updateUserProfile
 import { updateSetting, type SettingKey } from "@/lib/services/settings";
 import { audit } from "@/lib/services/audit";
 import { dateField, formObject, moneyField, optionalMoneyField } from "@/lib/validation";
+import { operationSchema, parseBudgetLines, parseOperation } from "@/lib/operation-schema";
 import { MAX_PHOTOS, validatePhoto } from "@/lib/storage";
-
-const BUDGET_CATEGORIES = ["ACQUISITION", "TRANSPORT", "PARTS", "LABOR", "ADMIN_FEES", "OTHER"] as const satisfies readonly ExpenseCategory[];
-
-const operationSchema = z.object({
-  title: z.string().trim().min(3, "Titre requis").max(120),
-  description: z.string().trim().min(10, "Description requise"),
-  risks: z.string().trim().min(10, "Les risques doivent être décrits"),
-  make: z.string().trim().min(1, "Marque requise"),
-  model: z.string().trim().min(1, "Modèle requis"),
-  year: z.string().transform((v) => (v.trim() ? Number(v) : null)).refine((v) => v === null || (Number.isInteger(v) && v > 1950 && v < 2100), "Année invalide"),
-  condition: z.string().trim().min(1, "État requis"),
-  damageDescription: z.string().trim().min(1, "Dommages requis"),
-  location: z.string().trim().min(1, "Localisation requise"),
-  photos: z.string().optional().transform((v, ctx) => {
-    const links = (v ?? "").split(/\s+/).filter(Boolean);
-    if (links.length > 12) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "12 photos maximum." });
-    try {
-      return [...new Set(links.map(normalizePhotoUrl))].slice(0, 12);
-    } catch (e) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: e instanceof Error ? e.message : "Lien invalide." });
-      return z.NEVER;
-    }
-  }),
-  companyContribution: moneyField("Contribution de l'entreprise"),
-  investorTarget: moneyField("Montant recherché"),
-  minInvestment: moneyField("Minimum"),
-  maxPerInvestor: optionalMoneyField("Plafond"),
-  estimatedDurationDays: z.string().transform((v) => (v.trim() ? Number(v) : null)).refine((v) => v === null || (Number.isInteger(v) && v > 0), "Durée invalide"),
-});
-
-function parseBudgetLines(fd: FormData) {
-  const budgetLines = BUDGET_CATEGORIES.flatMap((category) => {
-    const raw = str(fd, `budget_${category}`);
-    if (!raw) return [];
-    const amount = parseMoney(raw);
-    if (amount === null) throw new DomainError("INVALID", `Budget « ${EXPENSE_CATEGORY_LABELS[category as keyof typeof EXPENSE_CATEGORY_LABELS]} » invalide.`);
-    return amount > 0n ? [{ category, label: EXPENSE_CATEGORY_LABELS[category as keyof typeof EXPENSE_CATEGORY_LABELS], amount }] : [];
-  });
-  return { budgetLines };
-}
-
-function parseOperation(fd: FormData): OperationInput {
-  const d = operationSchema.parse(formObject(fd));
-  const budgetLines = BUDGET_CATEGORIES.flatMap((category) => {
-    const raw = str(fd, `budget_${category}`);
-    if (!raw) return [];
-    const amount = parseMoney(raw);
-    if (amount === null) throw new DomainError("INVALID", `Budget « ${EXPENSE_CATEGORY_LABELS[category as keyof typeof EXPENSE_CATEGORY_LABELS]} » invalide.`);
-    return amount > 0n ? [{ category, label: EXPENSE_CATEGORY_LABELS[category as keyof typeof EXPENSE_CATEGORY_LABELS], amount }] : [];
-  });
-  return { ...d, acquisitionBudget: d.companyContribution + d.investorTarget, budgetLines };
-}
 
 /** Fichiers photo joints au formulaire de création (champ « photoFiles »). */
 function photoFiles(fd: FormData): File[] {
@@ -325,7 +271,7 @@ export async function countryAction(_: ActionState, fd: FormData): Promise<Actio
   });
 }
 
-// ─────────────────────────── Corrections d'opération ───────────────────────────
+// ─────────────────────── Corrections d'opération ───────────────────────
 
 const detailsSchema = operationSchema.pick({
   title: true, description: true, risks: true, make: true, model: true, year: true,
@@ -349,14 +295,14 @@ export async function correctFinancialsAction(_: ActionState, fd: FormData): Pro
     const actor = await requireActor("operations.correct");
     const id = str(fd, "operationId");
     const d = financialsSchema.parse(formObject(fd));
-    const { budgetLines } = parseBudgetLines(fd);
+    const budgetLines = parseBudgetLines(fd);
     await correctOperationFinancials(actor, id, { ...d, budgetLines }, str(fd, "reason"));
     revalidatePath(`/admin/operations/${id}`);
     return "Montants corrigés. La correction est journalisée et les investisseurs ont été prévenus.";
   });
 }
 
-// ─────────────────────────── Gestion des comptes ───────────────────────────
+// ─────────────────────── Gestion des comptes ───────────────────────
 
 const profileSchema = z.object({
   firstName: z.string().trim().min(1, "Prénom requis").max(80),
@@ -395,7 +341,7 @@ export async function resetPasswordAction(_: ActionState, fd: FormData): Promise
   });
 }
 
-// ─────────────────────────── Photos ───────────────────────────
+// ─────────────────────── Photos ───────────────────────
 
 export async function uploadPhotoAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return runAction(async () => {
