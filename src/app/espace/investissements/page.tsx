@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth/session";
 import { formatDate } from "@/lib/labels";
 import { formatMoney } from "@/lib/money";
 import { Badge, Empty, Notice, PageHeader, StatusBadge } from "@/components/ui";
+import type { OperationStatus } from "@/lib/domain/enums";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Mes investissements" };
@@ -26,7 +27,7 @@ export default async function MyInvestments({ searchParams }: { searchParams: Pr
             <article key={inv.id} className="card space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <Link href={`/vehicules/${inv.operation.slug}`} className="font-semibold text-ink hover:underline">{inv.operation.title}</Link>
-                <StatusBadge status={inv.operation.status} />
+                <StatusBadge status={inv.operation.status as OperationStatus} />
               </div>
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
                 <span className="text-xl font-bold tabular-nums text-ink">{formatMoney(inv.amount)}</span>

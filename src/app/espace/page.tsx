@@ -6,6 +6,7 @@ import { formatDateTime, TX_TYPE_LABELS } from "@/lib/labels";
 import { formatMoney, formatSigned } from "@/lib/money";
 import { markNotificationsReadAction } from "@/app/actions/investor";
 import { Empty, Notice, PageHeader, Section, Stat } from "@/components/ui";
+import type { LedgerTransactionType } from "@/lib/domain/enums";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Mon portefeuille" };
@@ -56,7 +57,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
                   {history.map((e) => (
                     <tr key={e.id}>
                       <td className="whitespace-nowrap text-muted">{formatDateTime(e.createdAt)}</td>
-                      <td>{TX_TYPE_LABELS[e.transaction.type]}</td>
+                      <td>{TX_TYPE_LABELS[e.transaction.type as LedgerTransactionType]}</td>
                       <td>{e.memo ?? e.transaction.description}<div className="text-xs text-muted">{e.transaction.description}</div></td>
                       <td className="font-mono text-xs">{e.transaction.reference}</td>
                       <td className={`text-right font-semibold tabular-nums whitespace-nowrap ${e.amount < 0n ? "text-red-700" : "text-emerald-700"}`}>{formatSigned(e.amount)}</td>
