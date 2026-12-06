@@ -1,3 +1,4 @@
+import type { DepositStatus } from "@/lib/domain/enums";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
@@ -136,7 +137,7 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
                       <td className="text-right tabular-nums whitespace-nowrap">{localMoney(d.amountLocal, d.currency)}</td>
                       <td className="text-right tabular-nums whitespace-nowrap">{formatMoney(d.amountCredited)}</td>
                       <td>
-                        <Badge tone={tone(d.status)}>{DEPOSIT_STATUS_LABELS[d.status]}</Badge>
+                        <Badge tone={tone(d.status as DepositStatus)}>{DEPOSIT_STATUS_LABELS[d.status as keyof typeof DEPOSIT_STATUS_LABELS]}</Badge>
                         {d.rejectReason && <div className="mt-1 text-xs text-red-700">{d.rejectReason}</div>}
                       </td>
                       <td>

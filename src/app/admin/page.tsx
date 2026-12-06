@@ -1,3 +1,4 @@
+import type { OperationStatus } from "@/lib/domain/enums";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireActor } from "@/lib/auth/session";
@@ -36,7 +37,7 @@ export default async function AdminHome() {
             {closuresToValidate.map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-3">
                 <span>Clôture à valider : <Link href={`/admin/operations/${c.operationId}`} className="font-medium text-accent hover:underline">{c.operation.title}</Link></span>
-                <StatusBadge status={c.operation.status} />
+                <StatusBadge status={c.operation.status as OperationStatus} />
               </li>
             ))}
             {pendingExpenses.map((e) => (

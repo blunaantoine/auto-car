@@ -32,7 +32,7 @@ export default async function Gains({ searchParams }: { searchParams: Promise<{ 
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Link href={`/vehicules/${c.operation.slug}`} className="text-lg font-semibold text-ink hover:underline">{c.operation.title}</Link>
-                    <Badge tone={s.status === "CLAIMED" ? "neutral" : "success"}>{SETTLEMENT_STATUS_LABELS[s.status]}</Badge>
+                    <Badge tone={s.status === "CLAIMED" ? "neutral" : "success"}>{SETTLEMENT_STATUS_LABELS[s.status as keyof typeof SETTLEMENT_STATUS_LABELS]}</Badge>
                   </div>
                   <details className="mt-3 text-sm">
                     <summary className="cursor-pointer font-medium text-accent">Détail du calcul</summary>

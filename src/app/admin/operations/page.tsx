@@ -1,3 +1,4 @@
+import type { OperationStatus } from "@/lib/domain/enums";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireActor } from "@/lib/auth/session";
@@ -23,7 +24,7 @@ export default async function AdminOperations() {
               {ops.map((o) => (
                 <tr key={o.id}>
                   <td><Link href={`/admin/operations/${o.id}`} className="font-medium text-accent hover:underline">{o.title}</Link></td>
-                  <td><StatusBadge status={o.status} /></td>
+                  <td><StatusBadge status={o.status as OperationStatus} /></td>
                   <td className="text-right tabular-nums whitespace-nowrap">{formatMoney(o.investorFunded)} / {formatMoney(o.investorTarget)}</td>
                   <td className="text-right">{o._count.investments}</td>
                   <td className="text-muted">{formatDate(o.createdAt)}</td>
