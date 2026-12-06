@@ -1,9 +1,11 @@
-// Photos : validation du fichier, envoi vers le stockage, couverture, suppression.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Photos : validation du fichier, enregistrement dans la base (StoredFile),
+// couverture, suppression. SQLite : la liste est un JSON texte et le stockage
+// est la base elle-même — aucune dépendance à un service externe.
+import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
 import { addOperationPhoto, addOperationPhotoUrl, createOperation, removeOperationPhoto, setCoverPhoto } from "@/lib/services/operations";
-import { detectImageType } from "@/lib/storage";
+import { detectImageType, PHOTO_BUCKET, storageConfigured } from "@/lib/storage";
 import type { Actor } from "@/lib/services/types";
 import { baseOperation, makeUser, openOperation, resetDb } from "./helpers";
 
@@ -15,24 +17,18 @@ const code = async (p: Promise<unknown>) => {
   try { await p; return "OK"; } catch (e) { if (e instanceof DomainError) return e.code; throw e; }
 };
 
+/** Liste des photos du véhicule (champ SQLite = JSON texte). */
+const photos = async (vehicleId: string) =>
+  JSON.parse((await prisma.vehicle.findUniqueOrThrow({ where: { id: vehicleId } })).photos) as string[];
+
+/** Nombre de fichiers de photos réellement stockés dans la base. */
+const storedCount = async () => prisma.storedFile.count({ where: { bucket: PHOTO_BUCKET } });
+
 let admin: Actor;
-let calls: { method: string; url: string }[];
 
 beforeEach(async () => {
   await resetDb();
   admin = await makeUser("ADMIN");
-  process.env.SUPABASE_URL = "https://exemple.supabase.co";
-  process.env.SUPABASE_SERVICE_ROLE_KEY = "cle-test";
-  calls = [];
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
-    calls.push({ method: init.method ?? "GET", url });
-    return new Response("{}", { status: 200 });
-  }));
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
-  delete process.env.SUPABASE_URL;
-  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 });
 
 describe("photos", () => {
@@ -42,26 +38,26 @@ describe("photos", () => {
     expect(detectImageType(HTML)).toBeNull();
   });
 
-  it("ajoute, met en couverture et supprime ; le fichier est effacé du stockage", async () => {
+  it("ajoute, met en couverture et supprime ; le fichier est effacé de la base", async () => {
     const op = await openOperation(admin);
     const a = await addOperationPhoto(admin, op.id, JPEG);
     const b = await addOperationPhoto(admin, op.id, PNG);
-    expect(a).toMatch(/^https:\/\/exemple\.supabase\.co\/storage\/v1\/object\/public\/vehicle-photos\/operations\/.+\.jpg$/);
+    expect(a).toMatch(/^\/api\/photos\/operations\/.+\.jpg$/);
     expect(b).toMatch(/\.png$/);
-    const photos = async () => (await prisma.vehicle.findUniqueOrThrow({ where: { id: op.vehicleId } })).photos;
-    expect(await photos()).toEqual([a, b]);
+    expect(await photos(op.vehicleId)).toEqual([a, b]);
+    expect(await storedCount()).toBe(2);
     await setCoverPhoto(admin, op.id, b);
-    expect(await photos()).toEqual([b, a]);
+    expect(await photos(op.vehicleId)).toEqual([b, a]);
     await removeOperationPhoto(admin, op.id, b);
-    expect(await photos()).toEqual([a]);
-    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+    expect(await photos(op.vehicleId)).toEqual([a]);
+    expect(await storedCount()).toBe(1); // le fichier de b n'existe plus dans la base
     expect(await prisma.auditLog.count({ where: { action: { startsWith: "operation.photo" } } })).toBe(4);
   });
 
-  it("refuse un fichier qui n'est pas une image, sans rien envoyer", async () => {
+  it("refuse un fichier qui n'est pas une image, sans rien enregistrer", async () => {
     const op = await openOperation(admin);
     expect(await code(addOperationPhoto(admin, op.id, HTML))).toBe("BAD_TYPE");
-    expect(calls).toHaveLength(0);
+    expect(await storedCount()).toBe(0);
   });
 
   it("réservé aux administrateurs", async () => {
@@ -70,30 +66,30 @@ describe("photos", () => {
     expect(await code(addOperationPhoto(finance, op.id, JPEG))).toBe("FORBIDDEN");
   });
 
-  it("stockage non configuré : message clair", async () => {
-    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  it("le stockage est la base elle-même : aucune configuration externe requise", async () => {
+    expect(storageConfigured()).toBe(true);
     const op = await openOperation(admin);
-    expect(await code(addOperationPhoto(admin, op.id, JPEG))).toBe("STORAGE_OFF");
+    expect(await code(addOperationPhoto(admin, op.id, JPEG))).toBe("OK");
+    expect(await storedCount()).toBe(1);
   });
 
-  it("ajout par lien, mélangé aux fichiers ; supprimer un lien n'appelle pas le stockage", async () => {
+  it("ajout par lien, mélangé aux fichiers ; supprimer un lien ne touche à aucun fichier", async () => {
     const op = await openOperation(admin);
     const file = await addOperationPhoto(admin, op.id, JPEG);
     const link = await addOperationPhotoUrl(admin, op.id, "  https://exemple.com/voiture.jpg ");
     expect(link).toBe("https://exemple.com/voiture.jpg");
-    expect((await prisma.vehicle.findUniqueOrThrow({ where: { id: op.vehicleId } })).photos).toEqual([file, link]);
+    expect(await photos(op.vehicleId)).toEqual([file, link]);
     expect(await code(addOperationPhotoUrl(admin, op.id, "https://exemple.com/voiture.jpg"))).toBe("DUPLICATE");
     expect(await code(addOperationPhotoUrl(admin, op.id, "javascript:alert(1)"))).toBe("BAD_URL");
     expect(await code(addOperationPhotoUrl(admin, op.id, "pas un lien"))).toBe("BAD_URL");
-    const before = calls.length;
+    const before = await storedCount();
     await removeOperationPhoto(admin, op.id, link);
-    expect(calls.length).toBe(before);
+    expect(await storedCount()).toBe(before); // un lien externe n'a pas de fichier stocké
   });
 
-  it("liens fournis à la création, sans configuration du stockage", async () => {
-    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  it("liens fournis à la création", async () => {
     const op = await createOperation(admin, baseOperation({ photos: ["https://exemple.com/a.jpg"] }));
     await addOperationPhotoUrl(admin, op.id, "https://exemple.com/b.jpg");
-    expect((await prisma.vehicle.findUniqueOrThrow({ where: { id: op.vehicleId } })).photos).toEqual(["https://exemple.com/a.jpg", "https://exemple.com/b.jpg"]);
+    expect(await photos(op.vehicleId)).toEqual(["https://exemple.com/a.jpg", "https://exemple.com/b.jpg"]);
   });
 });

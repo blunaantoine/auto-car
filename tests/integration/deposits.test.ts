@@ -159,7 +159,7 @@ describe("parcours de dépôt", () => {
     await addExchangeRate(finance, { currency: "GHS", rate: "60", source: "nouveau" });
     await agentConfirmDeposit(agentActor, d.id, "MOMO-1");
     expect(await walletBalance(investor.id)).toBe(52_500n); // le taux n'est jamais recalculé
-    await expect(prisma.exchangeRate.deleteMany()).rejects.toThrow(/immuable/);
+    await expect(prisma.$executeRaw`DELETE FROM "ExchangeRate"`).rejects.toThrow(/immuable/);
   });
 
   it("le grand livre reste équilibré", async () => {
