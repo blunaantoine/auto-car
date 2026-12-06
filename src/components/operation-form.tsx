@@ -2,6 +2,7 @@ import type { BudgetLine, Operation, Vehicle } from "@prisma/client";
 import type { ActionState } from "@/lib/actions";
 import { EXPENSE_CATEGORY_LABELS } from "@/lib/labels";
 import { ActionForm, Field, TextArea } from "./action-form";
+import { PhotoFilesField } from "./photo-files-field";
 
 const BUDGET = ["ACQUISITION", "TRANSPORT", "PARTS", "LABOR", "ADMIN_FEES", "OTHER"] as const;
 
@@ -32,8 +33,11 @@ export function OperationForm({
         </div>
         <TextArea label="Description des dommages" name="damageDescription" defaultValue={v?.damageDescription} required />
         {!op ? (
-          <TextArea label="Liens des photos (facultatif, un par ligne)" name="photos"
-            hint="Vous pourrez aussi envoyer des photos depuis votre ordinateur ou votre téléphone sur la page de l'opération, une fois le brouillon créé." />
+          <>
+            <PhotoFilesField max={12} />
+            <TextArea label="Liens des photos (facultatif, un par ligne)" name="photos"
+              hint="Ou collez des liens vers des images déjà en ligne. Vous pourrez aussi envoyer d'autres photos sur la page de l'opération, une fois le brouillon créé." />
+          </>
         ) : (
           <p className="text-sm text-muted">Les photos (liens ou fichiers) se gèrent dans la section « Photos du véhicule » de la page.</p>
         )}

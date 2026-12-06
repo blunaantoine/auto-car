@@ -36,6 +36,7 @@ import { adminResetPassword, markEmailVerified, setUserStatus, updateUserProfile
 import { updateSetting, type SettingKey } from "@/lib/services/settings";
 import { audit } from "@/lib/services/audit";
 import { dateField, formObject, moneyField, optionalMoneyField } from "@/lib/validation";
+import { MAX_PHOTOS, validatePhoto } from "@/lib/storage";
 
 const BUDGET_CATEGORIES = ["ACQUISITION", "TRANSPORT", "PARTS", "LABOR", "ADMIN_FEES", "OTHER"] as const satisfies readonly ExpenseCategory[];
 
@@ -89,11 +90,38 @@ function parseOperation(fd: FormData): OperationInput {
   return { ...d, acquisitionBudget: d.companyContribution + d.investorTarget, budgetLines };
 }
 
+/** Fichiers photo joints au formulaire de création (champ « photoFiles »). */
+function photoFiles(fd: FormData): File[] {
+  return fd.getAll("photoFiles").filter((v): v is File => v instanceof File && v.size > 0);
+}
+
 export async function createOperationAction(_: ActionState, fd: FormData): Promise<ActionState> {
   let id: string | null = null;
   const res = await runAction(async () => {
     const actor = await requireActor("operations.manage");
-    id = (await createOperation(actor, parseOperation(fd))).id;
+    const input = parseOperation(fd);
+    const files = photoFiles(fd);
+    // Liens et fichiers comptent ensemble dans la limite de photos.
+    if (input.photos.length + files.length > MAX_PHOTOS)
+      throw new DomainError("TOO_MANY", `${MAX_PHOTOS} photos maximum (liens + fichiers).`);
+    // Chaque fichier est validé AVANT la création du brouillon (type réel + 4 Mo
+    // maximum) : l'opération n'est créée que si toutes les images sont exploitables.
+    const payloads: Uint8Array[] = [];
+    for (const f of files) {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      try {
+        validatePhoto(bytes);
+      } catch (e) {
+        const msg = e instanceof DomainError ? e.message : "Fichier illisible.";
+        throw new DomainError("INVALID", `${f.name} : ${msg}`);
+      }
+      payloads.push(bytes);
+    }
+    const op = await createOperation(actor, input);
+    // Les fichiers sont enregistrés dans la base puis rattachés au véhicule ;
+    // la première devient la photo de couverture.
+    for (const bytes of payloads) await addOperationPhoto(actor, op.id, bytes);
+    id = op.id;
   });
   if (id) redirect(`/admin/operations/${id}`);
   return res;
