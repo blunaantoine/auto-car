@@ -2,6 +2,7 @@ import type { BudgetLine, Operation, Vehicle } from "@prisma/client";
 import type { ActionState } from "@/lib/actions";
 import { EXPENSE_CATEGORY_LABELS } from "@/lib/labels";
 import { ActionForm, Field, TextArea } from "./action-form";
+import { BudgetCheck } from "./budget-check";
 import { PhotoFilesField } from "./photo-files-field";
 
 const BUDGET = ["ACQUISITION", "TRANSPORT", "PARTS", "LABOR", "ADMIN_FEES", "OTHER"] as const;
@@ -18,7 +19,9 @@ export function OperationForm({
   const v = op?.vehicle;
   const s = (x: bigint | null | undefined) => (x === null || x === undefined ? "" : x.toString());
   return (
-    <ActionForm action={action} submitLabel={submitLabel} className="space-y-6">
+    // En création (sans op), les saisies sont sauvegardées localement au fil de
+    // la frappe et restaurées après un échec ou un rechargement accidentel.
+    <ActionForm action={action} submitLabel={submitLabel} className="space-y-6" draftKey={op ? undefined : "nouvelle-operation"}>
       {op && <input type="hidden" name="operationId" value={op.id} />}
       <fieldset className="card space-y-4">
         <legend className="px-1 text-lg font-semibold text-ink">Véhicule</legend>
@@ -55,12 +58,15 @@ export function OperationForm({
         <legend className="px-1 text-lg font-semibold text-ink">Financement (FCFA)</legend>
         <p className="text-sm text-muted">Budget prévisionnel total = contribution de l&apos;entreprise + montant recherché auprès des particuliers.</p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Contribution de l'entreprise (E)" name="companyContribution" inputMode="numeric" defaultValue={s(op?.companyContribution)} required />
-          <Field label="Montant recherché auprès des particuliers" name="investorTarget" inputMode="numeric" defaultValue={s(op?.investorTarget)} required />
+          <Field label="Contribution de l'entreprise (E)" name="companyContribution" inputMode="numeric" defaultValue={s(op?.companyContribution)} required
+            hint="Entier positif en FCFA — ex. 2400000 ou 2 400 000." />
+          <Field label="Montant recherché auprès des particuliers" name="investorTarget" inputMode="numeric" defaultValue={s(op?.investorTarget)} required
+            hint="Entier positif en FCFA — ex. 1600000 ou 1 600 000." />
           <Field label="Minimum par investissement" name="minInvestment" inputMode="numeric" defaultValue={s(op?.minInvestment) || "2500"} required />
           <Field label="Plafond par investisseur (facultatif)" name="maxPerInvestor" inputMode="numeric" defaultValue={s(op?.maxPerInvestor)} />
         </div>
-        <h3 className="pt-2 text-sm font-semibold text-ink">Détail du budget prévisionnel (facultatif — si renseigné, le total doit égaler le budget)</h3>
+        <BudgetCheck />
+        <h3 className="pt-2 text-sm font-semibold text-ink">Détail du budget prévisionnel (facultatif — si renseigné, la somme des postes doit égaler le budget total)</h3>
         <div className="grid gap-4 sm:grid-cols-3">
           {BUDGET.map((c) => (
             <Field key={c} label={EXPENSE_CATEGORY_LABELS[c as keyof typeof EXPENSE_CATEGORY_LABELS]} name={`budget_${c}`} inputMode="numeric" defaultValue={s(op?.budgetLines.find((l) => l.category === c)?.amount)} />
