@@ -397,6 +397,17 @@ CREATE TABLE "WithdrawalRequest" (
     CONSTRAINT "WithdrawalRequest_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
+-- CreateTable
+CREATE TABLE "StoredFile" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "bucket" TEXT NOT NULL,
+    "path" TEXT NOT NULL,
+    "mime" TEXT NOT NULL,
+    "size" INTEGER NOT NULL,
+    "data" BLOB NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 
@@ -522,3 +533,9 @@ CREATE INDEX "WithdrawalRequest_status_createdAt_idx" ON "WithdrawalRequest"("st
 
 -- CreateIndex
 CREATE INDEX "WithdrawalRequest_userId_idx" ON "WithdrawalRequest"("userId");
+
+-- CreateIndex
+CREATE INDEX "StoredFile_bucket_idx" ON "StoredFile"("bucket");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "StoredFile_bucket_path_key" ON "StoredFile"("bucket", "path");
