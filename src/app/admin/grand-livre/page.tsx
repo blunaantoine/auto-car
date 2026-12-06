@@ -17,7 +17,7 @@ export default async function Ledger() {
         {txs.map((t) => (
           <div key={t.id} className="card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <div><span className="font-mono text-xs">{t.reference}</span> · <strong>{TX_TYPE_LABELS[t.type]}</strong> · {t.description}</div>
+              <div><span className="font-mono text-xs">{t.reference}</span> · <strong>{TX_TYPE_LABELS[t.type as keyof typeof TX_TYPE_LABELS]}</strong> · {t.description}</div>
               <div className="text-xs text-muted">{formatDateTime(t.createdAt)}</div>
             </div>
             <table className="mt-2 w-full text-xs">

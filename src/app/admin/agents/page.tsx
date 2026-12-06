@@ -35,7 +35,7 @@ export default async function Agents() {
                       <td>{a.country.flag} {a.country.name}<div className="text-xs text-muted">{a.city}{a.zone ? ` · ${a.zone}` : ""}</div></td>
                       <td>{a.paymentMethods.map((m) => m.provider).join(", ") || <span className="text-red-700">aucun</span>}</td>
                       <td>{a._count.deposits}</td>
-                      <td><Badge tone={a.status === "ACTIVE" ? "success" : a.status === "SUSPENDED" ? "danger" : "warning"}>{AGENT_STATUS_LABELS[a.status]}</Badge></td>
+                      <td><Badge tone={a.status === "ACTIVE" ? "success" : a.status === "SUSPENDED" ? "danger" : "warning"}>{AGENT_STATUS_LABELS[a.status as keyof typeof AGENT_STATUS_LABELS]}</Badge></td>
                     </tr>
                   ))}
                 </tbody>

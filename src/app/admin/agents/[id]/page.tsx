@@ -91,7 +91,7 @@ export default async function AgentDetail({ params }: { params: Promise<{ id: st
                       <td>{d.user.firstName} {d.user.lastName}</td>
                       <td className="font-mono text-xs">{d.reference}<div className="text-muted">{d.provider} · {d.payerReference}</div></td>
                       <td className="text-right tabular-nums whitespace-nowrap">{localMoney(d.amountLocal, d.currency)}</td>
-                      <td>{DEPOSIT_STATUS_LABELS[d.status]}</td>
+                      <td>{DEPOSIT_STATUS_LABELS[d.status as keyof typeof DEPOSIT_STATUS_LABELS]}</td>
                     </tr>
                   ))}
                   {!agent.deposits.length && <tr><td colSpan={5} className="text-muted">Aucune demande.</td></tr>}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { DepositStatus } from "@prisma/client";
+import type { DepositStatus } from "@/lib/domain/enums";
 import { prisma } from "@/lib/db";
 import { requireActor } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
@@ -56,7 +56,7 @@ export default async function Deposits({ searchParams }: { searchParams: Promise
                 <div className="text-sm">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs">{d.reference}</span>
-                    <Badge tone={d.status === "CREDITED" ? "success" : d.status === "DISPUTED" || d.status === "REJECTED" ? "danger" : "warning"}>{DEPOSIT_STATUS_LABELS[d.status]}</Badge>
+                    <Badge tone={d.status === "CREDITED" ? "success" : d.status === "DISPUTED" || d.status === "REJECTED" ? "danger" : "warning"}>{DEPOSIT_STATUS_LABELS[d.status as keyof typeof DEPOSIT_STATUS_LABELS]}</Badge>
                   </div>
                   <div className="mt-1"><strong>{d.user.firstName} {d.user.lastName}</strong> → <Link href={`/admin/agents/${d.agentId}`} className="text-accent hover:underline">{d.agent.displayName}</Link></div>
                   <div className="text-xs text-muted">
