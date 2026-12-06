@@ -1,3 +1,4 @@
+import type { Role } from "@/lib/domain/enums";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
@@ -15,7 +16,7 @@ export async function SiteHeader() {
     { href: "/comment-ca-marche", label: "Guide" },
   ];
   if (user?.role === "AGENT") tabs.push({ href: "/agent", label: "Espace agent" });
-  else if (user && can(user.role, "backoffice.access")) tabs.push({ href: "/admin", label: "Admin" });
+  else if (user && can(user.role as Role, "backoffice.access")) tabs.push({ href: "/admin", label: "Admin" });
   else if (user) tabs.push({ href: "/espace", label: "Portefeuille" });
   else tabs.push({ href: "/connexion", label: "Connexion" });
 
@@ -34,7 +35,7 @@ export async function SiteHeader() {
             <Link href="/comment-ca-marche" className={NAV_CLS}>Guide</Link>
             {user && user.role !== "AGENT" && <Link href="/espace" className={NAV_CLS}>Portefeuille</Link>}
             {user?.role === "AGENT" && <Link href="/agent" className={NAV_CLS}>Espace agent</Link>}
-            {user && can(user.role, "backoffice.access") && <Link href="/admin" className={NAV_CLS}>Administration</Link>}
+            {user && can(user.role as Role, "backoffice.access") && <Link href="/admin" className={NAV_CLS}>Administration</Link>}
           </nav>
           <div className="flex items-center gap-2">
             {user ? (

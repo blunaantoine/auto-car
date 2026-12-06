@@ -1,5 +1,7 @@
+import type { OperationStatus } from "@/lib/domain/enums";
 import Link from "next/link";
 import type { Operation, Vehicle } from "@prisma/client";
+import { photosOf } from "@/lib/domain/photos";
 import { formatMoney, percent } from "@/lib/money";
 import { CarPlaceholder, Progress, StatusBadge } from "./ui";
 
@@ -11,10 +13,10 @@ export function OperationCard({ op }: { op: Operation & { vehicle: Vehicle } }) 
       className="group flex flex-col overflow-hidden rounded-2xl border border-line/80 bg-white shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift"
     >
       <div className="relative aspect-[16/9] overflow-hidden bg-gray-100">
-        {op.vehicle.photos[0] ? (
+        {photosOf(op.vehicle)[0] ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={op.vehicle.photos[0]}
+            src={photosOf(op.vehicle)[0]}
             alt={`${op.vehicle.make} ${op.vehicle.model}`}
             className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
           />
@@ -22,7 +24,7 @@ export function OperationCard({ op }: { op: Operation & { vehicle: Vehicle } }) 
           <CarPlaceholder label={`${op.vehicle.make} ${op.vehicle.model}`} />
         )}
         <div className="absolute right-3 top-3">
-          <StatusBadge status={op.status} />
+          <StatusBadge status={op.status as OperationStatus} />
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-3 p-4">

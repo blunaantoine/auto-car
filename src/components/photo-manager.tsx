@@ -154,8 +154,7 @@ export function PhotoManager(props: {
               </>
             ) : (
               <p className="text-xs text-amber-900">
-                Envoi de fichiers indisponible : ajoutez SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY aux variables
-                d&apos;environnement. L&apos;ajout par lien reste possible.
+                Envoi de fichiers indisponible : le stockage n&apos;est pas accessible. L&apos;ajout par lien reste possible.
               </p>
             )}
           </div>

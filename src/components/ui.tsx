@@ -1,4 +1,4 @@
-import type { OperationStatus } from "@prisma/client";
+import type { OperationStatus } from "@/lib/domain/enums";
 import type { ReactNode } from "react";
 import { STATUS_LABELS, statusTone, type StatusTone } from "@/lib/domain/operation-status";
 
@@ -19,7 +19,7 @@ export function Badge({ tone = "neutral", children }: { tone?: StatusTone; child
 }
 
 export function StatusBadge({ status }: { status: OperationStatus }) {
-  return <Badge tone={statusTone(status)}>{STATUS_LABELS[status]}</Badge>;
+  return <Badge tone={statusTone(status)}>{STATUS_LABELS[status as keyof typeof STATUS_LABELS]}</Badge>;
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {

@@ -59,7 +59,7 @@ export function OperationForm({
         <h3 className="pt-2 text-sm font-semibold text-ink">Détail du budget prévisionnel (facultatif — si renseigné, le total doit égaler le budget)</h3>
         <div className="grid gap-4 sm:grid-cols-3">
           {BUDGET.map((c) => (
-            <Field key={c} label={EXPENSE_CATEGORY_LABELS[c]} name={`budget_${c}`} inputMode="numeric" defaultValue={s(op?.budgetLines.find((l) => l.category === c)?.amount)} />
+            <Field key={c} label={EXPENSE_CATEGORY_LABELS[c as keyof typeof EXPENSE_CATEGORY_LABELS]} name={`budget_${c}`} inputMode="numeric" defaultValue={s(op?.budgetLines.find((l) => l.category === c)?.amount)} />
           ))}
         </div>
       </fieldset>
@@ -112,7 +112,7 @@ export function FinancialsCorrectionForm({ action, op }: { action: Act; op: Op }
       <p className="text-xs text-muted">Détail du budget (facultatif ; si renseigné, le total doit égaler E + montant recherché)</p>
       <div className="grid gap-4 sm:grid-cols-3">
         {BUDGET.map((c) => (
-          <Field key={c} label={EXPENSE_CATEGORY_LABELS[c]} name={`budget_${c}`} inputMode="numeric" defaultValue={s(op.budgetLines.find((l) => l.category === c)?.amount)} />
+          <Field key={c} label={EXPENSE_CATEGORY_LABELS[c as keyof typeof EXPENSE_CATEGORY_LABELS]} name={`budget_${c}`} inputMode="numeric" defaultValue={s(op.budgetLines.find((l) => l.category === c)?.amount)} />
         ))}
       </div>
       <TextArea label="Motif de la correction (visible par les investisseurs)" name="reason" rows={2} required />
