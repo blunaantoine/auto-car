@@ -1,5 +1,5 @@
 // États d'une opération et transitions autorisées — CDC §4.
-import type { OperationStatus } from "@prisma/client";
+import type { OperationStatus } from "./enums";
 
 export const STATUS_LABELS: Record<OperationStatus, string> = {
   DRAFT: "Brouillon",

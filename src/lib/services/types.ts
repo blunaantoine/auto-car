@@ -1,4 +1,4 @@
-import type { Role } from "@prisma/client";
+import type { Role } from "../domain/enums";
 import { can, type Permission } from "../auth/permissions";
 import { DomainError } from "../errors";
 

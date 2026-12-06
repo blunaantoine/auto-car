@@ -23,14 +23,14 @@ export async function runReconciliation(): Promise<Check[]> {
   checks.push({ label: "Aucun portefeuille négatif", ok: negativeWallets.length === 0, detail: `${negativeWallets.length} portefeuille(s) négatif(s)` });
 
   // Pool d'opération = investissements actifs (avant clôture) ou montants non encore réclamés (après).
-  const poolMismatch = await prisma.$queryRaw<{ title: string; pool: bigint; expected: bigint }[]>`
+  const poolMismatch = await prisma.$queryRaw<{ title: string; pool: number | bigint; expected: number | bigint }[]>`
     SELECT o.title,
-      COALESCE((SELECT SUM(e.amount) FROM "LedgerEntry" e WHERE e."accountId" = a.id), 0)::bigint AS pool,
-      (COALESCE((SELECT SUM(i.amount) FROM "Investment" i WHERE i."operationId" = o.id AND i.status = 'ACTIVE'), 0)
+      CAST(COALESCE((SELECT SUM(e.amount) FROM "LedgerEntry" e WHERE e."accountId" = a.id), 0) AS INTEGER) AS pool,
+      CAST((COALESCE((SELECT SUM(i.amount) FROM "Investment" i WHERE i."operationId" = o.id AND i.status = 'ACTIVE'), 0)
       + COALESCE((SELECT SUM(s.claimable) FROM "InvestorSettlement" s JOIN "Investment" i2 ON i2.id = s."investmentId"
-                  WHERE i2."operationId" = o.id AND s.status = 'CLAIMABLE'), 0))::bigint AS expected
+                  WHERE i2."operationId" = o.id AND s.status = 'CLAIMABLE'), 0)) AS INTEGER) AS expected
     FROM "Operation" o JOIN "LedgerAccount" a ON a."operationId" = o.id`;
-  const bad = poolMismatch.filter((p) => p.pool !== p.expected);
+  const bad = poolMismatch.filter((p) => BigInt(p.pool) !== BigInt(p.expected));
   checks.push({
     label: "Pools d'opération rapprochés",
     ok: bad.length === 0,

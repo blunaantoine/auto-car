@@ -1,4 +1,4 @@
-import type { Role } from "@prisma/client";
+import type { Role } from "../domain/enums";
 
 // Matrice des permissions — CDC §3. Les rôles cumulés gardent des permissions séparées.
 export const PERMISSIONS = {

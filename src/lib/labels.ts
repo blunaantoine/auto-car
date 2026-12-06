@@ -1,4 +1,4 @@
-import type { ExpenseCategory, ExpenseStatus, LedgerTransactionType, SettlementStatus, WithdrawalStatus } from "@prisma/client";
+import type { ExpenseCategory, ExpenseStatus, LedgerTransactionType, SettlementStatus, WithdrawalStatus } from "./domain/enums";
 
 export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   ACQUISITION: "Acquisition",

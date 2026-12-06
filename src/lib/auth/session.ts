@@ -1,3 +1,4 @@
+import type { Role } from "../domain/enums";
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -48,7 +49,7 @@ export async function requireUser(): Promise<User> {
 
 export async function requireActor(permission?: Permission): Promise<Actor & { user: User }> {
   const user = await requireUser();
-  if (permission && !can(user.role, permission)) redirect("/espace");
+  if (permission && !can(user.role as Role, permission)) redirect("/espace");
   const { ip } = await requestMeta();
-  return { id: user.id, role: user.role, ip, user };
+  return { id: user.id, role: user.role as Role, ip, user };
 }
