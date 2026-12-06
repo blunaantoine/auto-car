@@ -1,15 +1,55 @@
-import type { Role } from "@prisma/client";
+import type { Role } from "../../src/lib/domain/enums";
 import { prisma } from "@/lib/db";
 import { getUserWallet } from "@/lib/ledger/ledger";
 import { creditDeposit } from "@/lib/services/wallet";
 import { createOperation, type OperationInput } from "@/lib/services/operations";
+import { SQLITE_TRIGGER_STATEMENTS } from "../../prisma/sqlite/triggers";
 import type { Actor } from "@/lib/services/types";
 
+/** Tables vidées dans un ordre sûr (enfants avant parents) pour respecter les clés étrangères. */
+const TABLES_IN_DELETE_ORDER = [
+  "StoredFile",
+  "LedgerEntry",
+  "LedgerTransaction",
+  "Investment",
+  "InvestorSettlement",
+  "OperationClosure",
+  "OperationExpense",
+  "BudgetLine",
+  "OperationStatusChange",
+  "OperationUpdate",
+  "Operation",
+  "Vehicle",
+  "DepositRequest",
+  "WithdrawalRequest",
+  "AgentPaymentMethod",
+  "Agent",
+  "Session",
+  "VerificationCode",
+  "LoginEvent",
+  "Notification",
+  "AuditLog",
+  "LedgerAccount",
+  "ExchangeRate",
+  "Setting",
+  "Country",
+  "User",
+];
+
 export async function resetDb() {
-  const tables = await prisma.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  // TRUNCATE ne déclenche pas les triggers d'immuabilité (niveau ligne).
-  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} CASCADE`);
+  // Les triggers d'immuabilité interdisent DELETE : on les retire le temps du
+  // nettoyage, puis on les repose (idempotent) après avoir vidé toutes les tables.
+  const triggers = await prisma.$queryRaw<{ name: string }[]>`SELECT name FROM sqlite_master WHERE type='trigger'`;
+  for (const t of triggers) await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "${t.name}"`);
+  // Les clés étrangères sont désactivées le temps du vidage (références croisées
+  // du grand livre : reversesId). Fiable : le pool de connexions est limité à
+  // une seule connexion (connection_limit=1 dans TEST_DATABASE_URL).
+  await prisma.$executeRawUnsafe("PRAGMA foreign_keys=OFF");
+  for (const table of TABLES_IN_DELETE_ORDER) {
+    await prisma.$executeRawUnsafe(`DELETE FROM "${table}"`);
+  }
+  await prisma.$executeRawUnsafe("PRAGMA foreign_keys=ON");
+  for (const sql of SQLITE_TRIGGER_STATEMENTS) await prisma.$executeRawUnsafe(sql);
   await prisma.country.create({
     data: { code: "TG", name: "Togo", flag: "🇹🇬", dialCode: "+228", currency: "XOF", timezone: "Africa/Lome" },
   });
@@ -31,7 +71,7 @@ export async function makeUser(role: Role = "INVESTOR", verified = true): Promis
     },
   });
   await prisma.$transaction((tx) => getUserWallet(tx, u.id));
-  return { id: u.id, role: u.role };
+  return { id: u.id, role: u.role as Role };
 }
 
 export async function fund(finance: Actor, userId: string, amount: bigint) {

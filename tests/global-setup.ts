@@ -10,5 +10,7 @@ export default function setup() {
   }
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error("TEST_DATABASE_URL manquant");
-  execSync("npx prisma migrate deploy", { env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url }, stdio: "ignore" });
+  // SQLite : la structure de la base de test est créée avec « prisma db push »
+  // (les triggers d'immuabilité sont posés par le fichier triggers.ts des tests).
+  execSync("npx prisma db push --skip-generate", { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
 }
