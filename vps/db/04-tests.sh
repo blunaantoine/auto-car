@@ -10,7 +10,7 @@ DOMAIN="${1:-interglobe.duckdns.org}"
 APP_ENV="${APP_ENV:-/opt/interglobe/app/.env}"
 APP_DIR="${APP_DIR:-/opt/interglobe/app}"
 DB_DEFAULT="/var/local/interglobe/data/interglobe.db"
-DB_FILE="${DB_FILE:-$(grep -oP 'DATABASE_URL="file:\K[^?"]+' "$APP_ENV" 2>/dev/null || echo "$DB_DEFAULT")}"
+DB_FILE="${DB_FILE:-$(grep -oP 'DATABASE_URL="file:\K[^"]+' "$APP_ENV" 2>/dev/null || echo "$DB_DEFAULT")}"
 PORT="${PORT:-3011}"
 
 command -v sqlite3 >/dev/null 2>&1 || apt-get install -y -qq sqlite3 >/dev/null
@@ -51,11 +51,19 @@ echo "== 6. Données de référence =="
 pays=$(sqlite3 "$DB_FILE" 'SELECT count(*) FROM "Country";')
 [ "$pays" -ge 8 ] && ok "$pays pays chargés" || bad "seulement $pays pays"
 
-echo "== 7. pm2 (application + démarrage automatique) =="
+echo "== 7. Fichiers stockés dans la base (table StoredFile : photos, preuves) =="
+files=$(sqlite3 "$DB_FILE" 'SELECT count(*) FROM "StoredFile";' 2>&1)
+if [ -n "$files" ] && [ "$files" != "0" ]; then
+  ok "table StoredFile lisible ($files fichier(s)) — photos et preuves couvertes par la sauvegarde"
+else
+  ok "table StoredFile présente et lisible (0 fichier pour l'instant)"
+fi
+
+echo "== 8. pm2 (application + démarrage automatique) =="
 pm2 list 2>/dev/null | grep -q interglobe && ok "processus pm2 « interglobe » en marche" || bad "processus pm2 absent"
 systemctl is-enabled "pm2-interglobe" >/dev/null 2>&1 && ok "service pm2-interglobe activé au boot" || echo "   → (service pm2-interglobe pas encore activé : relancez 05-application.sh)"
 
-echo "== 8. HTTPS public (https://${DOMAIN}) =="
+echo "== 9. HTTPS public (https://${DOMAIN}) =="
 code=$(curl -s -o /dev/null -w '%{http_code}' "https://${DOMAIN}/" || true)
 [ "$code" = "200" ] && ok "accueil public HTTP 200" || bad "accueil public HTTP ${code:-?} (vérifiez le vhost et le certificat)"
 

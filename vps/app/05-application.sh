@@ -2,7 +2,8 @@
 # ─── INTERGLOBE · Étape 5 : application Next.js + SQLite sur le VPS (pm2) ───
 #
 # Prépare et lance l'application en production : utilisateur système dédié,
-# dossiers photos/logs/DATA, code depuis GitHub, dépendances, build,
+# dossiers données/logs (les photos et preuves vivent DANS la base SQLite),
+# code depuis GitHub, dépendances, build,
 # INITIALISATION DE LA BASE SQLITE (structure + immuabilité + pays),
 # pm2 avec démarrage automatique au reboot. L'application n'écoute QUE sur
 # 127.0.0.1:3011 (le port 3000 est déjà occupé sur ce serveur) ; Nginx
@@ -21,7 +22,6 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-/opt/interglobe/app}"
 APP_USER="${APP_USER:-interglobe}"
 APP_HOME="/home/${APP_USER}"
-PHOTOS_DIR="${PHOTOS_DIR:-/var/local/interglobe/photos}"
 DATA_DIR="${DATA_DIR:-/var/local/interglobe/data}"
 LOG_DIR="/var/log/interglobe"
 PORT="${PORT:-3011}"
@@ -55,10 +55,9 @@ echo "── 3/7 · utilisateur système « ${APP_USER} »"
 id -u "$APP_USER" >/dev/null 2>&1 || \
   useradd --system --user-group --create-home --home-dir "$APP_HOME" --shell /usr/sbin/nologin "$APP_USER"
 
-echo "── 4/7 · dossiers photos, données et logs"
-mkdir -p "${PHOTOS_DIR}/public" "${PHOTOS_DIR}/private" "$DATA_DIR" "$LOG_DIR"
-chown -R "$APP_USER:$APP_USER" "$PHOTOS_DIR" "$DATA_DIR" "$LOG_DIR"
-chmod 700 "${PHOTOS_DIR}/private"
+echo "── 4/7 · dossiers données et logs"
+mkdir -p "$DATA_DIR" "$LOG_DIR"
+chown -R "$APP_USER:$APP_USER" "$DATA_DIR" "$LOG_DIR"
 chmod 750 "$DATA_DIR"
 
 echo "── 5/7 · code source (branche ${BRANCH})"
@@ -89,7 +88,6 @@ if ! run_as_app test -f "${APP_DIR}/.env"; then
 
        cat > /opt/interglobe/app/.env <<'EOF'
 DATABASE_URL="file:/var/local/interglobe/data/interglobe.db?connection_limit=1"
-PHOTOS_DIR="/var/local/interglobe/photos"
 DB_HEALTH_TOKEN="COLLEZ-ICI-LA-CHAINE-GENEREE"
 EOF
        chmod 600 /opt/interglobe/app/.env
@@ -97,6 +95,7 @@ EOF
 
      • DATABASE_URL pointe vers la base SQLite PERSISTANTE (hors du dossier app).
      • connection_limit=1 sérialise l'accès : indispensable pour l'intégrité du grand livre.
+     • Les photos et preuves sont stockées DANS la base (StoredFile) : aucune variable de stockage.
      • Plus aucun mot de passe PostgreSQL : tout est local.
 
   3) Relancez : bash 05-application.sh
@@ -104,8 +103,7 @@ MSG
   exit 1
 fi
 grep -q '^DATABASE_URL="file:' "${APP_DIR}/.env" || { echo "✗ DATABASE_URL doit pointer vers un fichier SQLite (file:...). Vérifiez le .env."; exit 1; }
-grep -q '^PHOTOS_DIR=' "${APP_DIR}/.env" || { echo "✗ PHOTOS_DIR manquant dans .env."; exit 1; }
-DB_FILE="$(grep -oP 'DATABASE_URL="file:\K[^?"]+' "${APP_DIR}/.env")"
+DB_FILE="$(grep -oP 'DATABASE_URL="file:\K[^"]+' "${APP_DIR}/.env")"
 DB_DIR="$(dirname "$DB_FILE")"
 mkdir -p "$DB_DIR"
 chown -R "$APP_USER:$APP_USER" "$DB_DIR"
