@@ -1,19 +1,21 @@
 # Déploiement sur VPS LWS — application Next.js + SQLite locale
 
 Ce guide décrit l'installation complète sur un VPS LWS : application Next.js exécutée
-en continu sous pm2, base **SQLite** locale (fichier unique, WAL), reverse proxy Nginx
-avec HTTPS. **Un seul serveur, aucune dépendance à Vercel, Supabase, PostgreSQL ou PgBouncer.**
+en continu sous pm2, base **SQLite** locale (fichier unique, mode WAL), reverse proxy
+Nginx avec HTTPS. **Un seul serveur, aucune dépendance à Vercel, Supabase, PostgreSQL
+ou PgBouncer.** Les photos et preuves de dépôt sont stockées **dans la base**
+(table `StoredFile`) : la sauvegarde du fichier de base couvre données ET fichiers.
 
 ## Architecture
 
 ```
 Internet ──HTTPS──▶ Nginx (:443) ──▶ Next.js (pm2, 127.0.0.1:3011) ──▶ SQLite (/var/local/interglobe/data/interglobe.db)
                                          │
-                                         └── photos : /var/local/interglobe/photos/ (public/private)
+                                         └── photos et preuves : tables StoredFile de la même base
 ```
 
-La base et les photos vivent **hors du dossier de l'application** : une mise à jour du
-code (`git reset --hard`) ne les efface jamais. La sauvegarde quotidienne copie la base
+La base vit **hors du dossier de l'application** : une mise à jour du code
+(`git reset --hard`) ne l'efface jamais. La sauvegarde quotidienne copie la base
 dans `/var/backups/interglobe/` (rétention 28 jours).
 
 Le port applicatif est **3011** (le port 3000 étant déjà occupé sur ce serveur) et le
@@ -41,14 +43,12 @@ curl -fsSLO https://raw.githubusercontent.com/blunaantoine/auto-car/main/vps/app
 bash 05-application.sh
 ```
 
-Au **premier lancement**, le script s'arrête normalement pour vous faire créer le `.env`.
-Générez une chaîne aléatoire puis créez le fichier (collez le bloc d'une traite) :
+Au **premier lancement**, le script s'arrête normalement pour vous faire créer le `.env` :
 
 ```bash
 openssl rand -hex 24
 cat > /opt/interglobe/app/.env <<'EOF'
 DATABASE_URL="file:/var/local/interglobe/data/interglobe.db?connection_limit=1"
-PHOTOS_DIR="/var/local/interglobe/photos"
 DB_HEALTH_TOKEN="COLLEZ-ICI-LA-CHAINE-GENEREE"
 EOF
 chmod 600 /opt/interglobe/app/.env
@@ -57,9 +57,9 @@ chown interglobe:interglobe /opt/interglobe/app/.env
 
 Relancez : `bash 05-application.sh`. Le script crée la base SQLite au **premier**
 démarrage uniquement (`prisma/sql/sqlite/01_structure.sql` : tables + contraintes CHECK
-métier), puis applique de façon idempotente le WAL, les **triggers d'immuabilité** et les
-**pays de départ** (`vps/app/init-sqlite.ts`). À chaque relance ultérieure, la base
-existante est conservée telle quelle.
+métier), puis applique de façon idempotente le mode WAL, les **triggers d'immuabilité**
+et les **pays de départ** (`vps/app/init-sqlite.ts`). À chaque relance ultérieure, la
+base existante est conservée telle quelle.
 
 ## 3. HTTPS (étape 6)
 
@@ -83,11 +83,13 @@ sudo -u interglobe -H npx tsx vps/app/creer-superadmin.ts "vous@exemple.com" "Pr
 ```bash
 cd /opt/interglobe/bin
 curl -fsSLO https://raw.githubusercontent.com/blunaantoine/auto-car/main/vps/db/03-sauvegardes.sh
+curl -fsSLO https://raw.githubusercontent.com/blunaantoine/auto-car/main/vps/db/05-restauration.sh
 bash 03-sauvegardes.sh
 ```
 
-Sauvegarde quotidienne à 03h30 (copie cohérente via `sqlite3 .backup`, compression, purge
-à 28 jours). La procédure de restauration s'affiche à l'installation.
+Sauvegarde quotidienne à 03h30 (copie cohérente via `sqlite3 .backup`, compression gzip,
+purge à 28 jours). `05-restauration.sh` prouve qu'une sauvegarde est restaurable
+(intégrité, équilibre du grand livre, comparaison des comptages données ET fichiers).
 
 ## 6. Vérifications (étape 4)
 
@@ -97,9 +99,9 @@ curl -fsSLO https://raw.githubusercontent.com/blunaantoine/auto-car/main/vps/db/
 bash 04-tests.sh
 ```
 
-Vérifie : application locale, sonde de santé `/api/sante-db`, intégrité de la base,
-présence des triggers d'immuabilité, équilibre comptable du grand livre, pays de départ,
-pm2 et démarrage automatique, page publique HTTPS.
+Vérifie : application locale, sonde `/api/sante-db`, intégrité de la base, présence des
+triggers d'immuabilité, équilibre comptable, pays de départ, table `StoredFile`, pm2 et
+démarrage automatique, page publique HTTPS.
 
 ## 7. Nettoyage de l'ancienne infrastructure PostgreSQL (si applicable)
 
@@ -119,8 +121,8 @@ Si d'autres bases PostgreSQL existent, le serveur PostgreSQL est laissé en plac
 bash /opt/interglobe/bin/05-application.sh
 ```
 
-Le script récupère le nouveau code, reconstruit et recharge pm2 — la base SQLite et les
-photos ne sont jamais effacées. Si le schéma Prisma a changé :
+Le script récupère le nouveau code, reconstruit et recharge pm2 — la base SQLite n'est
+jamais effacée. Si le schéma Prisma a changé :
 
 ```bash
 cd /opt/interglobe/app
@@ -145,9 +147,7 @@ triggers posés à l'installation sont préservés.)
 
 | Emplacement | Contenu |
 |---|---|
-| `/var/local/interglobe/data/interglobe.db` | base SQLite (+ `-wal` / `-shm` en mode WAL) |
-| `/var/local/interglobe/photos/public/` | photos des véhicules |
-| `/var/local/interglobe/photos/private/` | preuves de dépôt (privées) |
+| `/var/local/interglobe/data/interglobe.db` | base SQLite : données **et** fichiers (`StoredFile`) |
 | `/var/log/interglobe/` | logs pm2 |
-| `/var/backups/interglobe/` | sauvegardes quotidiennes |
+| `/var/backups/interglobe/` | sauvegardes quotidiennes (données + fichiers) |
 | `/opt/interglobe/app/.env` | configuration (chmod 600) |
