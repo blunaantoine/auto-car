@@ -1,6 +1,8 @@
+import type { OperationStatus } from "@/lib/domain/enums";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { ExpenseCategory } from "@prisma/client";
+import type { ExpenseCategory } from "@/lib/domain/enums";
+import { photosOf } from "@/lib/domain/photos";
 import { prisma } from "@/lib/db";
 import { requireActor } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
@@ -56,7 +58,7 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
   if (!op) notFound();
 
   const manage = can(actor.role, "operations.manage");
-  const transitions = allowedManualTransitions(op.status).filter((s) => s !== "SOLD");
+  const transitions = allowedManualTransitions(op.status as OperationStatus).filter((s) => s !== "SOLD");
   const editable = manage && (op.status === "DRAFT" || op.status === "IN_REVIEW");
   const canFixDetails = manage && !editable && op.status !== "ARCHIVED";
   const canFixMoney =
@@ -92,7 +94,7 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
     <>
       <PageHeader
         title={op.title}
-        subtitle={<span className="flex flex-wrap items-center gap-2"><StatusBadge status={op.status} /> <span>{op.vehicle.make} {op.vehicle.model} · {op.vehicle.location}</span></span>}
+        subtitle={<span className="flex flex-wrap items-center gap-2"><StatusBadge status={op.status as OperationStatus} /> <span>{op.vehicle.make} {op.vehicle.model} · {op.vehicle.location}</span></span>}
         actions={<Link href={`/vehicules/${op.slug}`} className="btn-ghost">Fiche publique</Link>}
       />
 
@@ -131,10 +133,10 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
           </Section>
 
           {manage && op.status !== "ARCHIVED" && (
-            <Section title={`Photos du véhicule (${op.vehicle.photos.length})`}>
+            <Section title={`Photos du véhicule (${photosOf(op.vehicle).length})`}>
               <PhotoManager
                 operationId={op.id}
-                photos={op.vehicle.photos}
+                photos={photosOf(op.vehicle)}
                 max={MAX_PHOTOS}
                 enabled={storageConfigured()}
                 upload={uploadPhotoAction}
@@ -181,7 +183,7 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
                     const actual = op.expenses.filter((e) => e.category === c && e.status === "APPROVED").reduce((a, e) => a + e.amount, 0n);
                     return (
                       <tr key={c}>
-                        <td>{EXPENSE_CATEGORY_LABELS[c]}</td>
+                        <td>{EXPENSE_CATEGORY_LABELS[c as keyof typeof EXPENSE_CATEGORY_LABELS]}</td>
                         <td className="tabular-nums">{planned ? formatMoney(planned) : "—"}</td>
                         <td className={`tabular-nums ${planned && actual > planned ? "font-semibold text-red-700" : ""}`}>{formatMoney(actual)}</td>
                       </tr>
@@ -197,16 +199,16 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
                 <li key={e.id} className="py-3 text-sm">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <div className="font-medium">{e.label} <span className="text-muted">· {EXPENSE_CATEGORY_LABELS[e.category]}</span></div>
+                      <div className="font-medium">{e.label} <span className="text-muted">· {EXPENSE_CATEGORY_LABELS[e.category as keyof typeof EXPENSE_CATEGORY_LABELS]}</span></div>
                       <div className="text-xs text-muted">
                         {formatDate(e.incurredAt)} · {e.supplier ?? "Fournisseur non précisé"} · saisie par {who(e.createdById)}
                         {e.documentRef && <> · pièce : <span className="font-mono">{e.documentRef}</span></>}
-                        {e.reviewedById && <> · {EXPENSE_STATUS_LABELS[e.status].toLowerCase()} par {who(e.reviewedById)}{e.reviewNote ? ` (« ${e.reviewNote} »)` : ""}</>}
+                        {e.reviewedById && <> · {EXPENSE_STATUS_LABELS[e.status as keyof typeof EXPENSE_STATUS_LABELS].toLowerCase()} par {who(e.reviewedById)}{e.reviewNote ? ` (« ${e.reviewNote} »)` : ""}</>}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="font-semibold tabular-nums">{formatMoney(e.amount)}</span>
-                      <Badge tone={e.status === "APPROVED" ? "success" : e.status === "REJECTED" ? "danger" : "warning"}>{EXPENSE_STATUS_LABELS[e.status]}</Badge>
+                      <Badge tone={e.status === "APPROVED" ? "success" : e.status === "REJECTED" ? "danger" : "warning"}>{EXPENSE_STATUS_LABELS[e.status as keyof typeof EXPENSE_STATUS_LABELS]}</Badge>
                     </div>
                   </div>
                   {e.status === "PENDING" && can(actor.role, "expenses.review") && e.createdById !== actor.id && !locked && (
@@ -274,7 +276,7 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
                             <td className="text-right tabular-nums">{formatMoney(s.capital)}</td>
                             <td className="text-right tabular-nums">{formatSigned(s.result)}</td>
                             <td className="text-right font-semibold tabular-nums">{formatMoney(s.claimable)}</td>
-                            <td>{SETTLEMENT_STATUS_LABELS[s.status]}</td>
+                            <td>{SETTLEMENT_STATUS_LABELS[s.status as keyof typeof SETTLEMENT_STATUS_LABELS]}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -348,8 +350,8 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
                 <div>
                   <label htmlFor="to" className="label">Nouvel état</label>
                   <select id="to" name="to" className="input" required>
-                    {op.status === "SUSPENDED" && op.statusBeforeSuspend && <option value="RESUME">Reprendre ({STATUS_LABELS[op.statusBeforeSuspend]})</option>}
-                    {transitions.map((t) => <option key={t} value={t}>{STATUS_LABELS[t]}</option>)}
+                    {op.status === "SUSPENDED" && op.statusBeforeSuspend && <option value="RESUME">Reprendre ({STATUS_LABELS[op.statusBeforeSuspend as keyof typeof STATUS_LABELS]})</option>}
+                    {transitions.map((t) => <option key={t} value={t}>{STATUS_LABELS[t as keyof typeof STATUS_LABELS]}</option>)}
                   </select>
                 </div>
                 <TextArea label="Motif (obligatoire pour suspendre ou annuler)" name="reason" rows={2} />
@@ -383,7 +385,7 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
             <ol className="space-y-2 text-sm">
               {op.statusHistory.map((h) => (
                 <li key={h.id}>
-                  <div>{STATUS_LABELS[h.from]} → <strong>{STATUS_LABELS[h.to]}</strong></div>
+                  <div>{STATUS_LABELS[h.from as keyof typeof STATUS_LABELS]} → <strong>{STATUS_LABELS[h.to as keyof typeof STATUS_LABELS]}</strong></div>
                   <div className="text-xs text-muted">{formatDateTime(h.createdAt)}{h.reason ? ` · ${h.reason}` : ""}</div>
                 </li>
               ))}

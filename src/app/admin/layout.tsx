@@ -20,7 +20,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <aside className="mb-6 lg:mb-0">
         <div className="mb-4 rounded-2xl bg-linear-to-br from-ink to-ink-soft px-3.5 py-3 text-xs text-white shadow-card">
           <div className="font-semibold">{actor.user.firstName} {actor.user.lastName}</div>
-          <div className="mt-0.5 text-white/70">{ROLE_LABELS[actor.role]}</div>
+          <div className="mt-0.5 text-white/70">{ROLE_LABELS[actor.role as keyof typeof ROLE_LABELS]}</div>
         </div>
         <NavTabs ariaLabel="Administration" variant="sidebar" links={links.filter(([, , ok]) => ok).map(([href, label]) => [href, label] as [string, string])} />
       </aside>
