@@ -162,7 +162,7 @@ export async function agentConfirmDeposit(actor: Actor, depositId: string, agent
       await credit(tx, { ...d, status: "CONFIRMED_BY_AGENT" }, actor);
       return "CREDITED" as const;
     }
-    const financeUsers = await tx.user.findMany({ where: { role: { in: ["FINANCE", "SUPER_ADMIN"], status: "ACTIVE" }, select: { id: true } } });
+    const financeUsers = await tx.user.findMany({ where: { role: { in: ["FINANCE", "SUPER_ADMIN"] }, status: "ACTIVE" }, select: { id: true } });
     for (const f of financeUsers)
       await notify(tx, f.id, "Dépôt à valider", `${d.reference} : ${formatMoney(d.amountCredited)} confirmé par ${d.agent.displayName}, au-delà du seuil.`, "/admin/depots");
     return "CONFIRMED_BY_AGENT" as const;

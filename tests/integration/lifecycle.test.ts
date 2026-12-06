@@ -1,4 +1,4 @@
-// Recette des règles incontournables (CDC §18 et §20) sur une vraie base PostgreSQL.
+// Recette des règles incontournables (CDC §18 et §20) sur une vraie base SQLite (comme le VPS).
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
@@ -12,6 +12,7 @@ import {
 } from "@/lib/services/operations";
 import { claimSettlement, prepareClosure, validateClosure } from "@/lib/services/closure";
 import { creditDeposit } from "@/lib/services/wallet";
+import { postTransaction } from "@/lib/ledger/ledger";
 import { updateSetting } from "@/lib/services/settings";
 import type { Actor } from "@/lib/services/types";
 import { fund, key, makeUser, openOperation, resetDb, walletBalance } from "./helpers";
@@ -74,17 +75,24 @@ describe("portefeuille et dépôts", () => {
     const inv = await makeUser();
     await fund(finance, inv.id, 10_000n);
     const entry = await prisma.ledgerEntry.findFirstOrThrow();
-    await expect(prisma.ledgerEntry.update({ where: { id: entry.id }, data: { amount: 999_999n } })).rejects.toThrow(/immuable/);
-    await expect(prisma.ledgerEntry.delete({ where: { id: entry.id } })).rejects.toThrow(/immuable/);
-    await expect(prisma.auditLog.deleteMany()).rejects.toThrow(/immuable/);
+    // SQLite : les triggers d'immuabilité sont testés par SQL direct — l'API
+    // modèle Prisma mappe toute violation de contrainte sur « foreign key ».
+    await expect(prisma.$executeRaw`UPDATE "LedgerEntry" SET "amount" = 999999 WHERE "id" = ${entry.id}`).rejects.toThrow(/immuable/);
+    await expect(prisma.$executeRaw`DELETE FROM "LedgerEntry" WHERE "id" = ${entry.id}`).rejects.toThrow(/immuable/);
+    await expect(prisma.$executeRaw`DELETE FROM "AuditLog"`).rejects.toThrow(/immuable/);
   });
 
-  it("une transaction déséquilibrée est refusée par la base", async () => {
+  it("une transaction déséquilibrée est refusée par le contrôle applicatif", async () => {
     const inv = await makeUser();
     const w = await prisma.ledgerAccount.findUniqueOrThrow({ where: { userId: inv.id } });
+    // En SQLite, l'équilibre est vérifié par postTransaction (les triggers
+    // différés de PostgreSQL n'existent pas) — cf. prisma/sqlite/triggers.ts.
     await expect(
-      prisma.ledgerTransaction.create({
-        data: { reference: "X", idempotencyKey: "X", type: "ADJUSTMENT", description: "fraude", entries: { create: [{ accountId: w.id, amount: 1_000_000n }] } },
+      postTransaction(prisma, {
+        type: "ADJUSTMENT",
+        description: "fraude",
+        idempotencyKey: "fraude-1",
+        entries: [{ accountId: w.id, amount: 1_000_000n }, { accountId: w.id, amount: 500n }],
       }),
     ).rejects.toThrow(/déséquilibrée/);
     expect(await walletBalance(inv.id)).toBe(0n);
