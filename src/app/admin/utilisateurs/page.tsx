@@ -12,7 +12,8 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
   await requireActor("backoffice.access");
   const { q } = await searchParams;
   const users = await prisma.user.findMany({
-    where: q ? { OR: [{ email: { contains: q, mode: "insensitive" } }, { lastName: { contains: q, mode: "insensitive" } }, { firstName: { contains: q, mode: "insensitive" } }, { id: { endsWith: q.replace(/^IG-/i, "").toLowerCase() } }] } : undefined,
+    // SQLite : LIKE est insensible à la casse (ASCII), pas besoin de mode "insensitive".
+    where: q ? { OR: [{ email: { contains: q } }, { lastName: { contains: q } }, { firstName: { contains: q } }, { id: { endsWith: q.replace(/^IG-/i, "").toLowerCase() } }] } : undefined,
     include: { country: true },
     orderBy: { createdAt: "desc" },
     take: 100,
@@ -33,7 +34,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
                 <td><Link href={`/admin/utilisateurs/${u.id}`} className="font-medium text-accent hover:underline">{u.firstName} {u.lastName}</Link><div className="font-mono text-xs text-muted">IG-{u.id.slice(-8).toUpperCase()}</div></td>
                 <td>{u.email}</td>
                 <td>{u.country.flag} {u.country.name}</td>
-                <td>{ROLE_LABELS[u.role]}</td>
+                <td>{ROLE_LABELS[u.role as keyof typeof ROLE_LABELS]}</td>
                 <td><Badge tone={u.status === "ACTIVE" ? "success" : u.status === "SUSPENDED" ? "danger" : "warning"}>{u.status === "ACTIVE" ? "Actif" : u.status === "SUSPENDED" ? "Suspendu" : "Non vérifié"}</Badge></td>
                 <td className="text-muted">{formatDate(u.createdAt)}</td>
               </tr>

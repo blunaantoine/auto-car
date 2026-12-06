@@ -5,7 +5,7 @@ import { useEffect } from "react";
 /**
  * Page d'erreur globale : intercepte toute exception serveur d'une page
  * (base de données injoignable, table manquante…) et affiche un message
- * clair en français au lieu du message brut « Application error ».
+ * clair en français au lieu du message brut « Application error » de Vercel.
  */
 export default function Error({
   error,

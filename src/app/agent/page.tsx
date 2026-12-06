@@ -39,7 +39,7 @@ export default async function AgentHome({ searchParams }: { searchParams: Promis
     <>
       <PageHeader title={agent.displayName} subtitle={`${agent.country.flag} ${agent.country.name} · ${agent.city}${agent.zone ? ` · ${agent.zone}` : ""}`} />
       {resultat && RESULTS[resultat] && <div className="mb-6"><Notice tone={RESULTS[resultat][1]}>{RESULTS[resultat][0]}</Notice></div>}
-      {agent.status !== "ACTIVE" && <div className="mb-6"><Notice tone="warning">Statut : {AGENT_STATUS_LABELS[agent.status]}. Vous ne pouvez pas traiter de demandes.</Notice></div>}
+      {agent.status !== "ACTIVE" && <div className="mb-6"><Notice tone="warning">Statut : {AGENT_STATUS_LABELS[agent.status as keyof typeof AGENT_STATUS_LABELS]}. Vous ne pouvez pas traiter de demandes.</Notice></div>}
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Dépôts à vérifier" value={pending.length} emphasis={pending.length > 0} />
         <Stat label="Crédités (30 jours)" value={month._count} />
@@ -94,7 +94,7 @@ export default async function AgentHome({ searchParams }: { searchParams: Promis
                         <td>{d.user.firstName} {d.user.lastName}<div className="font-mono text-xs text-muted">{d.reference}</div></td>
                         <td>{d.provider}<div className="font-mono text-xs text-muted">{d.payerReference}</div></td>
                         <td className="text-right tabular-nums whitespace-nowrap">{localMoney(d.amountLocal, d.currency)}</td>
-                        <td>{DEPOSIT_STATUS_LABELS[d.status]}{d.rejectReason && <div className="text-xs text-muted">{d.rejectReason}</div>}</td>
+                        <td>{DEPOSIT_STATUS_LABELS[d.status as keyof typeof DEPOSIT_STATUS_LABELS]}{d.rejectReason && <div className="text-xs text-muted">{d.rejectReason}</div>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -120,7 +120,7 @@ export default async function AgentHome({ searchParams }: { searchParams: Promis
             <p className="mt-3 text-xs text-muted">Pour modifier vos coordonnées, contactez l&apos;administration.</p>
           </Section>
           <Section title="Profil">
-            <KeyValue items={[["Horaires", agent.hours ?? "—"], ["Statut", AGENT_STATUS_LABELS[agent.status]], ["Dépôts", agent.canDeposit ? "Autorisés" : "Non"]]} />
+            <KeyValue items={["Horaires", agent.hours ?? "—"], ["Statut", AGENT_STATUS_LABELS[agent.status as keyof typeof AGENT_STATUS_LABELS]], ["Dépôts", agent.canDeposit ? "Autorisés" : "Non"]} />
           </Section>
         </aside>
       </div>

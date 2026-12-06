@@ -78,7 +78,7 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
                 ))}
               </ul>
             ) : (
-              <Empty>Aucun agent n&apos;est encore disponible dans ce pays. Contactez l&apos;assistance.</Empty>
+              <Empty>Aucun agent n&apos;est encore disponible dans ce pays. Contactez l'assistance.</Empty>
             )}
           </Section>
 

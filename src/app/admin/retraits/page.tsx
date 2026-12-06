@@ -7,7 +7,7 @@ import { reviewWithdrawalAction } from "@/app/actions/admin";
 import { ActionForm, Field } from "@/components/action-form";
 import { Badge, Empty, PageHeader, Section, Stat } from "@/components/ui";
 import { redirect } from "next/navigation";
-import type { WithdrawalStatus } from "@prisma/client";
+import type { WithdrawalStatus } from "@/lib/domain/enums";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Retraits" };
@@ -41,13 +41,13 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
         {(["PENDING", "COMPLETED", "REJECTED", "CANCELLED"] as const).map((s) => (
           <a key={s} href={`/admin/retraits?statut=${s}`} aria-current={status === s ? "true" : undefined}
             className={`rounded-full px-3 py-1.5 text-sm ring-1 ring-inset ${status === s ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-paper"}`}>
-            {WITHDRAWAL_STATUS_LABELS[s]}
+            {WITHDRAWAL_STATUS_LABELS[s as keyof typeof WITHDRAWAL_STATUS_LABELS]}
           </a>
         ))}
       </div>
 
       <div className="mt-4">
-        <Section title={WITHDRAWAL_STATUS_LABELS[status]}>
+        <Section title={WITHDRAWAL_STATUS_LABELS[status as keyof typeof WITHDRAWAL_STATUS_LABELS]}>
           {rows.length ? (
             <div className="space-y-4">
               {rows.map((w) => (
@@ -61,7 +61,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                     </div>
                     <div className="text-right">
                       <div className="text-lg font-bold tabular-nums text-ink">{formatMoney(w.amount)}</div>
-                      <Badge tone={tone(w.status)}>{WITHDRAWAL_STATUS_LABELS[w.status]}</Badge>
+                      <Badge tone={tone(w.status as WithdrawalStatus)}>{WITHDRAWAL_STATUS_LABELS[w.status as keyof typeof WITHDRAWAL_STATUS_LABELS]}</Badge>
                     </div>
                   </div>
                   <div className="mt-2 text-sm text-gray-700">

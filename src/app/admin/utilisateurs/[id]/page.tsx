@@ -26,7 +26,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
 
   return (
     <>
-      <PageHeader title={`${user.firstName} ${user.lastName}`} subtitle={`${user.email} · ${ROLE_LABELS[user.role]} · référence de dépôt IG-${user.id.slice(-8).toUpperCase()}`} />
+      <PageHeader title={`${user.firstName} ${user.lastName}`} subtitle={`${user.email} · ${ROLE_LABELS[user.role as keyof typeof ROLE_LABELS]} · référence de dépôt IG-${user.id.slice(-8).toUpperCase()}`} />
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Solde disponible" value={formatMoney(summary.available)} emphasis />
         <Stat label="Investi" value={formatMoney(summary.invested)} />
@@ -52,7 +52,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
                   {history.map((e) => (
                     <tr key={e.id}>
                       <td className="text-muted whitespace-nowrap">{formatDateTime(e.createdAt)}</td>
-                      <td>{TX_TYPE_LABELS[e.transaction.type]}<div className="text-xs text-muted">{e.transaction.description}</div></td>
+                      <td>{TX_TYPE_LABELS[e.transaction.type as keyof typeof TX_TYPE_LABELS]}<div className="text-xs text-muted">{e.transaction.description}</div></td>
                       <td className="font-mono text-xs">{e.transaction.reference}</td>
                       <td className="text-right tabular-nums whitespace-nowrap">{formatSigned(e.amount)}</td>
                     </tr>
@@ -78,7 +78,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
                 <Field label="Montant reçu (FCFA)" name="amount" inputMode="numeric" required />
                 <Field label="Référence de la transaction externe" name="externalReference" required hint="Une même référence ne peut être créditée qu'une fois." />
                 <TextArea label="Motif / vérification effectuée" name="reason" rows={2} required />
-                <p className="text-xs text-muted">Ne jamais créditer sur la seule base d&apos;une capture d&apos;écran : vérifiez la réception auprès de l&apos;opérateur.</p>
+                <p className="text-xs text-muted">Ne jamais créditer sur la seule base d&apos;une capture d&apos;écran : vérifiez la réception auprès de l'opérateur.</p>
               </ActionForm>
             </Section>
           )}
@@ -134,7 +134,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
               <ActionForm action={userRoleAction} submitLabel="Modifier le rôle">
                 <input type="hidden" name="userId" value={user.id} />
                 <select name="role" defaultValue={user.role} className="input">
-                  {(["INVESTOR", "ADMIN", "FINANCE", "SUPER_ADMIN"] as const).map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                  {(["INVESTOR", "ADMIN", "FINANCE", "SUPER_ADMIN"] as const).map((r) => <option key={r} value={r}>{ROLE_LABELS[r as keyof typeof ROLE_LABELS]}</option>)}
                 </select>
                 <TextArea label="Motif" name="reason" rows={2} required />
               </ActionForm>
