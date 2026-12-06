@@ -1,6 +1,7 @@
 // Données de démonstration — développement uniquement.
 import bcrypt from "bcryptjs";
-import { PrismaClient, type Role } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
+import type { Role } from "../src/lib/domain/enums";
 import { getUserWallet } from "../src/lib/ledger/ledger";
 import { creditDeposit } from "../src/lib/services/wallet";
 import { invest } from "../src/lib/services/investment";
@@ -42,7 +43,8 @@ async function user(email: string, firstName: string, lastName: string, role: Ro
     create: { email, firstName, lastName, role, countryCode, passwordHash, status: "ACTIVE", emailVerifiedAt: new Date(), city: "Lomé" },
   });
   await prisma.$transaction((tx) => getUserWallet(tx, u.id));
-  return { id: u.id, role: u.role };
+  // SQLite : le client généré type le champ en string — on rattache l'union du domaine.
+  return { id: u.id, role: u.role as Role };
 }
 
 const op = (o: Partial<OperationInput> & Pick<OperationInput, "title" | "make" | "model">): OperationInput => ({
