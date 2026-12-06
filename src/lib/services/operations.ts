@@ -152,8 +152,8 @@ export async function transitionOperation(actor: Actor, operationId: string, to:
     // SQLite : la sérialisation est garantie par le verrou d'écriture de la base (connection_limit=1).
     const op = await tx.operation.findUnique({ where: { id: operationId } });
     if (!op) throw new DomainError("NOT_FOUND", "Opération introuvable.");
-    if (!canTransition(op.status, to))
-      throw new DomainError("INVALID_TRANSITION", `Passage de « ${STATUS_LABELS[op.status]} » à « ${STATUS_LABELS[to]} » non autorisé.`);
+    if (!canTransition(op.status as OperationStatus, to))
+      throw new DomainError("INVALID_TRANSITION", `Passage de « ${STATUS_LABELS[op.status as keyof typeof STATUS_LABELS]} » à « ${STATUS_LABELS[to as keyof typeof STATUS_LABELS]} » non autorisé.`);
     if (to === "SUSPENDED" && !reason?.trim()) throw new DomainError("REASON_REQUIRED", "Un motif de suspension est obligatoire.");
     if (to === "SOLD") throw new DomainError("USE_SALE", "Déclarez la vente avec son prix pour passer à l'état « Vendu ».");
     if (to === "FUNDED" && op.investorFunded === 0n)
@@ -189,7 +189,7 @@ export async function transitionOperation(actor: Actor, operationId: string, to:
         data: ids.map((userId) => ({
           userId,
           title: `Mise à jour : ${op.title}`,
-          body: `L'opération est passée à l'état « ${STATUS_LABELS[to]} ».`,
+          body: `L'opération est passée à l'état « ${STATUS_LABELS[to as keyof typeof STATUS_LABELS]} ».`,
           link: `/vehicules/${op.slug}`,
         })),
       });
@@ -219,7 +219,7 @@ export async function cancelOperation(actor: Actor, operationId: string, reason:
     // SQLite : sérialisation garantie par le verrou d'écriture de la base.
     const op = await tx.operation.findUnique({ where: { id: operationId }, include: { investments: { where: { status: "ACTIVE" } } } });
     if (!op) throw new DomainError("NOT_FOUND", "Opération introuvable.");
-    if (!canTransition(op.status, "CANCELLED"))
+    if (!canTransition(op.status as OperationStatus, "CANCELLED"))
       throw new DomainError("INVALID_TRANSITION", "Annulation impossible après le début de l'acquisition : clôturez l'opération.");
     const pool = await getOperationPool(tx, op.id);
     for (const inv of op.investments) {
@@ -295,7 +295,7 @@ export async function addExpense(
   return inTransaction(async (tx) => {
     const op = await tx.operation.findUnique({ where: { id: operationId } });
     if (!op) throw new DomainError("NOT_FOUND", "Opération introuvable.");
-    if (isFinanciallyLocked(op.status)) throw new DomainError("LOCKED", "Opération clôturée : aucune dépense ne peut être ajoutée.");
+    if (isFinanciallyLocked(op.status as OperationStatus)) throw new DomainError("LOCKED", "Opération clôturée : aucune dépense ne peut être ajoutée.");
     if (op.status === "CLOSING_PENDING") throw new DomainError("LOCKED", "Clôture en cours : annulez le brouillon de clôture avant d'ajouter une dépense.");
     if (input.amount <= 0n) throw new DomainError("INVALID", "Montant invalide.");
     const expense = await tx.operationExpense.create({ data: { ...input, operationId, createdById: actor.id } });
@@ -311,7 +311,7 @@ export async function reviewExpense(actor: Actor, expenseId: string, decision: "
     if (!exp) throw new DomainError("NOT_FOUND", "Dépense introuvable.");
     if (exp.status !== "PENDING") throw new DomainError("ALREADY_REVIEWED", "Cette dépense a déjà été traitée.");
     if (exp.createdById === actor.id) throw new DomainError("FOUR_EYES", "Une dépense doit être validée par une autre personne que son auteur.");
-    if (isFinanciallyLocked(exp.operation.status) || exp.operation.status === "CLOSING_PENDING")
+    if (isFinanciallyLocked(exp.operation.status as OperationStatus) || exp.operation.status === "CLOSING_PENDING")
       throw new DomainError("LOCKED", "Opération en clôture ou clôturée.");
     if (decision === "REJECTED" && !note?.trim()) throw new DomainError("REASON_REQUIRED", "Un motif de rejet est obligatoire.");
     await tx.operationExpense.update({
@@ -410,7 +410,7 @@ export async function correctOperationFinancials(actor: Actor, operationId: stri
     if (!op) throw new DomainError("NOT_FOUND", "Opération introuvable.");
     if (op.status === "DRAFT" || op.status === "IN_REVIEW")
       throw new DomainError("USE_EDIT", "Opération non publiée : utilisez la modification normale de la fiche.");
-    if (isFinanciallyLocked(op.status))
+    if (isFinanciallyLocked(op.status as OperationStatus))
       throw new DomainError("LOCKED", "Opération clôturée, annulée ou archivée : les montants sont figés (CDC §4).");
     if (op.closure) throw new DomainError("CLOSURE_DRAFT", "Annulez d'abord le brouillon de clôture.");
 
