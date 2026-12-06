@@ -1,4 +1,5 @@
 // Clôture financière et réclamation des gains — CDC §8, §2.4, §18.
+import type { OperationStatus } from "../domain/enums";
 import { inTransaction, prisma, type Tx } from "../db";
 import { computeDistribution, FORMULA_VERSION, LossRuleNotConfiguredError } from "../domain/profit-sharing";
 import { DomainError } from "../errors";
@@ -57,7 +58,7 @@ export async function previewClosure(operationId: string) {
 export async function prepareClosure(actor: Actor, operationId: string) {
   requirePermission(actor, "closure.prepare");
   return inTransaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Operation" WHERE id = ${operationId} FOR UPDATE`;
+    // SQLite : sérialisation garantie par le verrou d'écriture de la base.
     const current = await tx.operation.findUnique({ where: { id: operationId }, include: { closure: true } });
     if (!current) throw new DomainError("NOT_FOUND", "Opération introuvable.");
     if (current.status !== "SOLD" && current.status !== "CLOSING_PENDING")
@@ -102,7 +103,7 @@ export async function prepareClosure(actor: Actor, operationId: string) {
 export async function validateClosure(actor: Actor, operationId: string) {
   requirePermission(actor, "closure.validate");
   return inTransaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Operation" WHERE id = ${operationId} FOR UPDATE`;
+    // SQLite : sérialisation garantie par le verrou d'écriture de la base.
     const closure = await tx.operationClosure.findUnique({ where: { operationId }, include: { settlements: true, operation: true } });
     if (!closure) throw new DomainError("NOT_FOUND", "Aucun brouillon de clôture.");
     if (closure.status === "VALIDATED") throw new DomainError("ALREADY_CLOSED", "Clôture déjà validée.");
@@ -174,7 +175,7 @@ export async function discardClosureDraft(actor: Actor, operationId: string, rea
  */
 export async function claimSettlement(userId: string, settlementId: string) {
   return inTransaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "InvestorSettlement" WHERE id = ${settlementId} FOR UPDATE`;
+    // SQLite : sérialisation garantie par le verrou d'écriture de la base.
     const s = await tx.investorSettlement.findUnique({ where: { id: settlementId }, include: { investment: { include: { operation: true } } } });
     if (!s || s.userId !== userId) throw new DomainError("NOT_FOUND", "Règlement introuvable.");
     if (s.status === "CLAIMED") return { settlement: s, replayed: true };

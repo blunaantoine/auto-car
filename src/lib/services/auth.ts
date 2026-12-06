@@ -5,14 +5,14 @@
 // future réinitialisation de mot de passe).
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
-import type { VerificationPurpose } from "@prisma/client";
+import type { VerificationPurpose } from "../domain/enums";
 import { inTransaction, prisma } from "../db";
 import { DomainError } from "../errors";
 import { getUserWallet } from "../ledger/ledger";
 import { audit } from "./audit";
 import { requirePermission, type Actor } from "./types";
 import { can } from "../auth/permissions";
-import type { Role } from "@prisma/client";
+import type { Role } from "../domain/enums";
 
 let dummyHash: string | null = null;
 const getDummyHash = () => (dummyHash ??= bcrypt.hashSync("interglobe-dummy-password", 12));
@@ -66,7 +66,7 @@ export async function register(input: RegisterInput) {
       },
     });
     await getUserWallet(tx, u.id);
-    await audit(tx, { id: u.id, role: u.role }, { action: "user.register", entityType: "User", entityId: u.id, after: { email, country: country.code } });
+    await audit(tx, { id: u.id, role: u.role as Role }, { action: "user.register", entityType: "User", entityId: u.id, after: { email, country: country.code } });
     return u;
   });
   return { user };
@@ -107,7 +107,7 @@ export async function verifyEmail(userId: string, code: string) {
       where: { id: userId },
       data: { emailVerifiedAt: new Date(), status: user.status === "PENDING_VERIFICATION" ? "ACTIVE" : user.status },
     });
-    await audit(tx, { id: userId, role: user.role }, { action: "user.verify_email", entityType: "User", entityId: userId });
+    await audit(tx, { id: userId, role: user.role as Role }, { action: "user.verify_email", entityType: "User", entityId: userId });
   });
 }
 
@@ -159,7 +159,7 @@ export async function setUserStatus(
   await inTransaction(async (tx) => {
     const u = await tx.user.findUnique({ where: { id: userId } });
     if (!u) throw new DomainError("NOT_FOUND", "Utilisateur introuvable.");
-    assertCanManage(actor, u.role);
+    assertCanManage(actor, u.role as Role);
     if (status === "ACTIVE" && !u.emailVerifiedAt) throw new DomainError("NOT_VERIFIED", "Le compte n'a pas vérifié son adresse e-mail.");
     await tx.user.update({ where: { id: userId }, data: { status, suspendedReason: status === "SUSPENDED" ? reason : null } });
     if (status === "SUSPENDED") await tx.session.deleteMany({ where: { userId } });
@@ -191,7 +191,7 @@ export async function updateUserProfile(actor: Actor, userId: string, input: Pro
   await inTransaction(async (tx) => {
     const u = await tx.user.findUnique({ where: { id: userId } });
     if (!u) throw new DomainError("NOT_FOUND", "Utilisateur introuvable.");
-    if (u.id !== actor.id) assertCanManage(actor, u.role);
+    if (u.id !== actor.id) assertCanManage(actor, u.role as Role);
     const country = await tx.country.findUnique({ where: { code: input.countryCode } });
     if (!country) throw new DomainError("INVALID", "Pays inconnu.");
     if (email !== u.email && (await tx.user.findUnique({ where: { email } })))
@@ -216,7 +216,7 @@ export async function markEmailVerified(actor: Actor, userId: string, reason: st
   await inTransaction(async (tx) => {
     const u = await tx.user.findUnique({ where: { id: userId } });
     if (!u) throw new DomainError("NOT_FOUND", "Utilisateur introuvable.");
-    assertCanManage(actor, u.role);
+    assertCanManage(actor, u.role as Role);
     if (u.emailVerifiedAt) throw new DomainError("ALREADY", "Ce compte est déjà vérifié.");
     await tx.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date(), status: u.status === "PENDING_VERIFICATION" ? "ACTIVE" : u.status } });
     await audit(tx, actor, { action: "user.verify_manual", entityType: "User", entityId: userId, reason });
@@ -253,6 +253,6 @@ export async function changeOwnPassword(userId: string, current: string, next: s
   const passwordHash = await bcrypt.hash(next, 12);
   await inTransaction(async (tx) => {
     await tx.user.update({ where: { id: userId }, data: { passwordHash } });
-    await audit(tx, { id: userId, role: u.role }, { action: "user.password.change", entityType: "User", entityId: userId });
+    await audit(tx, { id: userId, role: u.role as Role }, { action: "user.password.change", entityType: "User", entityId: userId });
   });
 }

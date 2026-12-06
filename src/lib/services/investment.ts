@@ -1,4 +1,6 @@
 // Parcours d'investissement — CDC §7.1 et §18.
+import type { Role } from "../domain/enums";
+import type { OperationStatus } from "../domain/enums";
 import { inTransaction } from "../db";
 import { isInvestable } from "../domain/operation-status";
 import { DomainError } from "../errors";
@@ -34,8 +36,8 @@ export async function invest(input: InvestInput) {
   const ledgerKey = `invest:${input.userId}:${input.idempotencyKey}`;
 
   return inTransaction(async (tx) => {
-    // Verrou sur l'opération : sérialise les investissements concurrents (plafond).
-    await tx.$queryRaw`SELECT id FROM "Operation" WHERE id = ${input.operationId} FOR UPDATE`;
+    // SQLite : la sérialisation des investissements concurrents (plafond) est garantie
+    // par le verrou d'écriture de la base (connection_limit=1).
 
     // Rejouer une requête déjà traitée renvoie le même investissement.
     const replay = await findByIdempotencyKey(tx, ledgerKey);
@@ -51,7 +53,7 @@ export async function invest(input: InvestInput) {
     if (user.status !== "ACTIVE" || !user.emailVerifiedAt) {
       throw new DomainError("ACCOUNT_NOT_AUTHORIZED", "Votre compte doit être vérifié et actif pour investir.");
     }
-    if (!isInvestable(op.status)) {
+    if (!isInvestable(op.status as OperationStatus)) {
       throw new DomainError("NOT_INVESTABLE", "Cette opération n'est pas ouverte au financement.");
     }
 
@@ -120,7 +122,7 @@ export async function invest(input: InvestInput) {
       });
     }
 
-    await audit(tx, { id: user.id, role: user.role }, {
+    await audit(tx, { id: user.id, role: user.role as Role }, {
       action: "investment.create",
       entityType: "Investment",
       entityId: investment.id,

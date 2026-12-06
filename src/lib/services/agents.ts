@@ -1,7 +1,7 @@
 // Agents locaux, moyens de paiement et taux de change — CDC §9.3, §12 « Gestion internationale ».
 import { randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
-import type { AgentStatus } from "@prisma/client";
+import type { AgentStatus } from "../domain/enums";
 import { inTransaction, prisma, type Tx } from "../db";
 import { FIXED_PARITY, formatRate, parseRate } from "../domain/deposit";
 import { DomainError } from "../errors";
@@ -15,7 +15,7 @@ export async function currentRate(currency: string, db: Tx | typeof prisma = pri
   const fixed = FIXED_PARITY[currency];
   if (fixed) return { rate: fixed, source: "Parité fixe FCFA" };
   const r = await db.exchangeRate.findFirst({ where: { currency, effectiveAt: { lte: new Date() } }, orderBy: { effectiveAt: "desc" } });
-  return r ? { rate: formatRate(parseRate(r.rateToRef.toString())), source: r.source } : null;
+  return r ? { rate: formatRate(parseRate(r.rateToRef)), source: r.source } : null;
 }
 
 export async function addExchangeRate(actor: Actor, input: { currency: string; rate: string; source: string }) {

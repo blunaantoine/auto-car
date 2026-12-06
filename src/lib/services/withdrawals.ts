@@ -6,6 +6,7 @@
 //     de l'opérateur) ou le rejette avec motif → écriture inverse, montant recrédité ;
 //   → l'investisseur peut aussi annuler une demande encore en attente → écriture inverse.
 // Le grand livre reste immuable : aucun rejet ne supprime d'écriture, tout passe par REVERSAL.
+import type { Role } from "../domain/enums";
 import { randomBytes } from "node:crypto";
 import type { WithdrawalRequest } from "@prisma/client";
 import { inTransaction, type Tx } from "../db";
@@ -103,7 +104,7 @@ export async function requestWithdrawal(
     });
     await tx.withdrawalRequest.update({ where: { id: request.id }, data: { debitTransactionId: transaction.id } });
 
-    await audit(tx, { id: userId, role: user.role }, {
+    await audit(tx, { id: userId, role: user.role as Role }, {
       action: "withdrawal.request",
       entityType: "WithdrawalRequest",
       entityId: request.id,
@@ -133,7 +134,7 @@ export async function cancelWithdrawal(userId: string, requestId: string): Promi
     if (!r.debitTransactionId) throw new DomainError("INVALID", "État incohérent de la demande.");
     await reverseTransaction(tx, r.debitTransactionId, `Annulation du retrait ${r.reference} par l'investisseur`, userId);
     await tx.withdrawalRequest.update({ where: { id: r.id }, data: { status: "CANCELLED", processedAt: new Date() } });
-    await audit(tx, { id: userId, role: r.user.role }, {
+    await audit(tx, { id: userId, role: r.user.role as Role }, {
       action: "withdrawal.cancel",
       entityType: "WithdrawalRequest",
       entityId: r.id,

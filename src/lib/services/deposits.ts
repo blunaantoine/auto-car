@@ -6,6 +6,7 @@
 //   → CREDITED (écriture au grand livre, idempotente).
 // Un dépôt en attente n'est jamais investissable. Une capture d'écran ne suffit jamais.
 import { randomBytes } from "node:crypto";
+import type { Role } from "../domain/enums";
 import type { DepositRequest } from "@prisma/client";
 import { inTransaction, prisma, type Tx } from "../db";
 import { quoteDeposit } from "../domain/deposit";
@@ -90,9 +91,9 @@ export async function submitDeposit(input: SubmitDepositInput) {
         expiresAt: new Date(Date.now() + hours * 3600_000),
       },
     });
-    await audit(tx, { id: user.id, role: user.role }, { action: "deposit.submit", entityType: "DepositRequest", entityId: d.id, after: { reference: d.reference, amountLocal: d.amountLocal, currency: d.currency, payerReference } });
-    await notify(tx, method.agent.userId, "Nouveau dépôt à vérifier", `${local(d.amountLocal, d.currency)} via ${d.provider}, réf. ${payerReference} (${d.reference}).`, "/agent");
-    await notify(tx, user.id, "Dépôt déclaré", `Votre dépôt ${d.reference} est en attente de vérification par l'agent. Il n'est pas encore investissable.`, "/espace/depot");
+    await audit(tx, { id: user.id, role: user.role as Role }, { action: "deposit.submit", entityType: "DepositRequest", entityId: d.id, after: { reference: d.reference, amountLocal: d.amountLocal, currency: d.currency, payerReference } });
+    await notify(tx, method.agent.userId, "Nouveau dépôt à vérifier", `${local(d.amountLocal, d.currency)} via ${d.provider}, réf. ${payerReference} (${d.reference}).", "/agent");
+    await notify(tx, user.id, "Dépôt déclaré", "Votre dépôt " + d.reference + " est en attente de vérification par l'agent. Il n'est pas encore investissable.", "/espace/depot");
     return d;
   });
 }
@@ -105,7 +106,7 @@ export async function expireStaleDeposits() {
       const r = await tx.depositRequest.updateMany({ where: { id: d.id, status: "AWAITING_AGENT" }, data: { status: "EXPIRED" } });
       if (r.count) {
         await audit(tx, null, { action: "deposit.expire", entityType: "DepositRequest", entityId: d.id });
-        await notify(tx, d.userId, "Dépôt expiré", `Le dépôt ${d.reference} n'a pas été confirmé à temps. Contactez l'assistance si vous avez bien payé.`, "/espace/depot");
+        await notify(tx, d.userId, "Dépôt expiré", "Le dépôt " + d.reference + " n'a pas été confirmé à temps. Contactez l'assistance si vous avez bien payé.", "/espace/depot");
       }
     });
   }
@@ -113,7 +114,7 @@ export async function expireStaleDeposits() {
 }
 
 async function lockDeposit(tx: Tx, id: string) {
-  await tx.$queryRaw`SELECT id FROM "DepositRequest" WHERE id = ${id} FOR UPDATE`;
+  // SQLite : la sérialisation est garantie par le verrou d'écriture de la base (connection_limit=1).
   const d = await tx.depositRequest.findUnique({ where: { id }, include: { agent: true } });
   if (!d) throw new DomainError("NOT_FOUND", "Demande introuvable.");
   return d;
@@ -137,7 +138,7 @@ async function credit(tx: Tx, d: DepositRequest & { agent: { displayName: string
     where: { id: d.id },
     data: { status: "CREDITED", creditedAt: new Date(), creditedById: actor.id, ledgerTransactionId: transaction.id },
   });
-  await notify(tx, d.userId, "Dépôt crédité", `${formatMoney(d.amountCredited)} ont été crédités sur votre portefeuille (${d.reference}).`, "/espace");
+  await notify(tx, d.userId, "Dépôt crédité", `${formatMoney(d.amountCredited)} ont été crédités sur votre portefeuille (${d.reference}).", "/espace");
   return transaction;
 }
 
