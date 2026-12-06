@@ -3,11 +3,10 @@
 #
 # Prépare et lance l'application en production : utilisateur système dédié,
 # dossiers données/logs (les photos et preuves vivent DANS la base SQLite),
-# code depuis GitHub, dépendances, build,
-# INITIALISATION DE LA BASE SQLITE (structure + immuabilité + pays),
-# pm2 avec démarrage automatique au reboot. L'application n'écoute QUE sur
-# 127.0.0.1:3011 (le port 3000 est déjà occupé sur ce serveur) ; Nginx
-# (étape 6) fait le relais HTTPS → 127.0.0.1:3011.
+# code depuis GitHub, dépendances, INITIALISATION DE LA BASE SQLITE
+# (structure + immuabilité + pays), build, pm2 avec démarrage automatique au
+# reboot. L'application n'écoute QUE sur 127.0.0.1:3011 (le port 3000 est déjà
+# occupé sur ce serveur) ; Nginx (étape 6) fait le relais HTTPS → 127.0.0.1:3011.
 #
 # La base SQLite vit dans /var/local/interglobe/data/ : PERSISTANTE, hors du
 # dossier de l'application — une mise à jour du code ne l'efface jamais.
@@ -32,17 +31,22 @@ RUN_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 [ "$(id -u)" -eq 0 ] || { echo "✗ À exécuter en root (sudo -i)."; exit 1; }
 run_as_app() { sudo -u "$APP_USER" -H env PATH="$RUN_PATH" "$@"; }
 
-echo "── 1/7 · Node.js accessible par l'utilisateur applicatif"
+echo "── 1/7 · utilisateur système « ${APP_USER} »"
+# Créé AVANT toute vérification qui l'utilise (Node, git, pm2).
+id -u "$APP_USER" >/dev/null 2>&1 || \
+  useradd --system --user-group --create-home --home-dir "$APP_HOME" --shell /usr/sbin/nologin "$APP_USER"
+
+echo "── 2/7 · Node.js accessible (root + utilisateur applicatif)"
 command -v node >/dev/null 2>&1 || { echo "✗ Node introuvable pour root."; exit 1; }
 if ! run_as_app node -v >/dev/null 2>&1; then
-  echo "✗ Node n'est pas accessible à l'utilisateur « ${APP_USER} » (installation nvm réservée à root ?)."
+  echo "✗ Node n'est pas accessible à l'utilisateur « ${APP_USER} »."
   echo "  Installez Node 20 au niveau système puis relancez ce script :"
   echo "    curl -fsSL https://deb.nodesource.com/setup_20.x -o /tmp/nodesource-setup.sh && bash /tmp/nodesource-setup.sh && apt install -y nodejs"
   exit 1
 fi
 echo "   Node $(run_as_app node -v) · $(command -v node)"
 
-echo "── 2/7 · pm2"
+echo "── 3/7 · pm2"
 PM2_BIN="$(command -v pm2 || true)"
 if [ -z "$PM2_BIN" ]; then
   npm install -g pm2@latest >/dev/null 2>&1
@@ -50,10 +54,6 @@ if [ -z "$PM2_BIN" ]; then
 fi
 [ -n "$PM2_BIN" ] || { echo "✗ Installation de pm2 impossible."; exit 1; }
 echo "   pm2 $("$PM2_BIN" --version | tail -n1) ($PM2_BIN)"
-
-echo "── 3/7 · utilisateur système « ${APP_USER} »"
-id -u "$APP_USER" >/dev/null 2>&1 || \
-  useradd --system --user-group --create-home --home-dir "$APP_HOME" --shell /usr/sbin/nologin "$APP_USER"
 
 echo "── 4/7 · dossiers données et logs"
 mkdir -p "$DATA_DIR" "$LOG_DIR"
@@ -71,6 +71,8 @@ else
     exit 1
   fi
   mkdir -p "$APP_DIR"
+  # Le dossier doit appartenir à l'utilisateur applicatif AVANT le clone.
+  chown "$APP_USER:$APP_USER" "$APP_DIR"
   run_as_app git clone --depth 1 -b "$BRANCH" "$REPO_URL" "$APP_DIR"
 fi
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
@@ -103,16 +105,17 @@ MSG
   exit 1
 fi
 grep -q '^DATABASE_URL="file:' "${APP_DIR}/.env" || { echo "✗ DATABASE_URL doit pointer vers un fichier SQLite (file:...). Vérifiez le .env."; exit 1; }
-DB_FILE="$(grep -oP 'DATABASE_URL="file:\K[^"]+' "${APP_DIR}/.env")"
+# Chemin SANS la partie requête (?connection_limit=1 n'appartient pas au nom de fichier).
+DB_FILE="$(grep -oP 'DATABASE_URL="file:\K[^"?]+' "${APP_DIR}/.env")"
 DB_DIR="$(dirname "$DB_FILE")"
 mkdir -p "$DB_DIR"
 chown -R "$APP_USER:$APP_USER" "$DB_DIR"
 
-echo "── 7/7 · dépendances, build, base SQLite, pm2"
-run_as_app bash -c "cd '${APP_DIR}' && npm ci --no-audit --no-fund && npm run build"
+echo "── 7/7 · dépendances, base SQLite, build, pm2"
+run_as_app bash -c "cd '${APP_DIR}' && npm ci --no-audit --no-fund"
 
-# Base SQLite : création UNIQUEMENT si le fichier n'existe pas (jamais de
-# destruction), puis initialisation idempotente (WAL + triggers + pays).
+# Base SQLite AVANT le build : création UNIQUEMENT si le fichier n'existe pas
+# (jamais de destruction), puis initialisation idempotente (WAL + triggers + pays).
 command -v sqlite3 >/dev/null 2>&1 || apt-get install -y -qq sqlite3 >/dev/null
 if [ ! -f "$DB_FILE" ]; then
   echo "   → première installation : création de la structure SQLite ($DB_FILE)"
@@ -122,6 +125,9 @@ else
 fi
 echo "   → initialisation idempotente (WAL + triggers d'immuabilité + pays)"
 run_as_app bash -c "cd '${APP_DIR}' && npx tsx vps/app/init-sqlite.ts"
+
+# Le build Next.js s'exécute une fois la base en place (prérequis du prérendu).
+run_as_app bash -c "cd '${APP_DIR}' && npm run build"
 
 if run_as_app "$PM2_BIN" describe interglobe >/dev/null 2>&1; then
   run_as_app "$PM2_BIN" reload "${APP_DIR}/vps/app/ecosystem.config.cjs" --update-env
