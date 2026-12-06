@@ -5,7 +5,8 @@
 // - chaque transaction a une référence unique et une clé d'idempotence unique ;
 // - le solde d'un compte est la somme de ses écritures.
 import { randomBytes } from "node:crypto";
-import type { LedgerAccount, LedgerTransaction, LedgerTransactionType } from "@prisma/client";
+import type { LedgerAccount, LedgerTransaction } from "@prisma/client";
+import type { LedgerTransactionType } from "../domain/enums";
 import type { Tx } from "../db";
 import { REFERENCE_CURRENCY } from "../money";
 import { DomainError } from "../errors";
@@ -61,10 +62,14 @@ export async function getOperationPool(tx: Tx, operationId: string): Promise<Led
   });
 }
 
-/** Verrou exclusif sur un compte jusqu'à la fin de la transaction SQL (sérialise les débits). */
-export async function lockAccount(tx: Tx, accountId: string): Promise<void> {
-  await tx.$queryRaw`SELECT id FROM "LedgerAccount" WHERE id = ${accountId} FOR UPDATE`;
-}
+/**
+ * Réservé à la sérialisation des débits concurrents.
+ * PostgreSQL : SELECT … FOR UPDATE. SQLite : tout verrou d'écriture bloque la base
+ * entière et le pool de connexions est limité à une connexion (connection_limit=1)
+ * — la sérialisation est donc déjà garantie, cette fonction est un no-op conservé
+ * pour ne pas modifier les points d'appel.
+ */
+export async function lockAccount(_tx: Tx, _accountId: string): Promise<void> {}
 
 export async function accountBalance(tx: Tx, accountId: string): Promise<bigint> {
   const agg = await tx.ledgerEntry.aggregate({ where: { accountId }, _sum: { amount: true } });

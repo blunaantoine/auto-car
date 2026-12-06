@@ -1,5 +1,6 @@
 // Gestion des véhicules et des opérations — CDC §7.3 et §12.
-import type { ExpenseCategory, OperationStatus } from "@prisma/client";
+import type { ExpenseCategory, OperationStatus } from "../domain/enums";
+import { photosOf, serializePhotos } from "../domain/photos";
 import { inTransaction, prisma, type Tx } from "../db";
 import { canTransition, isFinanciallyLocked, STATUS_LABELS } from "../domain/operation-status";
 import { DomainError } from "../errors";
@@ -73,7 +74,7 @@ export async function createOperation(actor: Actor, input: OperationInput) {
         condition: input.condition,
         damageDescription: input.damageDescription,
         location: input.location,
-        photos: input.photos,
+        photos: serializePhotos(input.photos),
       },
     });
     const op = await tx.operation.create({
@@ -148,7 +149,7 @@ export async function transitionOperation(actor: Actor, operationId: string, to:
   requirePermission(actor, "operations.manage");
   if (to === "CANCELLED") return cancelOperation(actor, operationId, reason ?? "");
   return inTransaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Operation" WHERE id = ${operationId} FOR UPDATE`;
+    // SQLite : la sérialisation est garantie par le verrou d'écriture de la base (connection_limit=1).
     const op = await tx.operation.findUnique({ where: { id: operationId } });
     if (!op) throw new DomainError("NOT_FOUND", "Opération introuvable.");
     if (!canTransition(op.status, to))
@@ -215,7 +216,7 @@ export async function cancelOperation(actor: Actor, operationId: string, reason:
   requirePermission(actor, "operations.manage");
   if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif d'annulation est obligatoire.");
   return inTransaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Operation" WHERE id = ${operationId} FOR UPDATE`;
+    // SQLite : sérialisation garantie par le verrou d'écriture de la base.
     const op = await tx.operation.findUnique({ where: { id: operationId }, include: { investments: { where: { status: "ACTIVE" } } } });
     if (!op) throw new DomainError("NOT_FOUND", "Opération introuvable.");
     if (!canTransition(op.status, "CANCELLED"))
@@ -404,7 +405,7 @@ export async function correctOperationFinancials(actor: Actor, operationId: stri
   requirePermission(actor, "operations.correct");
   if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif de correction est obligatoire.");
   return inTransaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Operation" WHERE id = ${operationId} FOR UPDATE`;
+    // SQLite : sérialisation garantie par le verrou d'écriture de la base.
     const op = await tx.operation.findUnique({ where: { id: operationId }, include: { closure: true, budgetLines: true } });
     if (!op) throw new DomainError("NOT_FOUND", "Opération introuvable.");
     if (op.status === "DRAFT" || op.status === "IN_REVIEW")
@@ -477,9 +478,9 @@ async function photoTarget(tx: Tx, operationId: string) {
   const op = await tx.operation.findUnique({ where: { id: operationId } });
   if (!op) throw new DomainError("NOT_FOUND", "Opération introuvable.");
   if (op.status === "ARCHIVED") throw new DomainError("LOCKED", "Une opération archivée ne peut plus être modifiée.");
-  await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${op.vehicleId} FOR UPDATE`;
+  // SQLite : la sérialisation des écritures concurrentes est garantie par le verrou d'écriture de la base.
   const vehicle = await tx.vehicle.findUniqueOrThrow({ where: { id: op.vehicleId } });
-  return { op, vehicle };
+  return { op, vehicle, photos: photosOf(vehicle) };
 }
 
 /** Envoie une photo dans le stockage puis l'ajoute à la fiche (la première devient la couverture). */
@@ -487,13 +488,13 @@ export async function addOperationPhoto(actor: Actor, operationId: string, bytes
   requirePermission(actor, "operations.manage");
   const current = await prisma.operation.findUnique({ where: { id: operationId }, include: { vehicle: true } });
   if (!current) throw new DomainError("NOT_FOUND", "Opération introuvable.");
-  if (current.vehicle.photos.length >= MAX_PHOTOS) throw new DomainError("TOO_MANY", `${MAX_PHOTOS} photos maximum par véhicule.`);
+  if (photosOf(current.vehicle).length >= MAX_PHOTOS) throw new DomainError("TOO_MANY", `${MAX_PHOTOS} photos maximum par véhicule.`);
   const url = await uploadVehiclePhoto(operationId, bytes);
   try {
     await inTransaction(async (tx) => {
-      const { op, vehicle } = await photoTarget(tx, operationId);
-      if (vehicle.photos.length >= MAX_PHOTOS) throw new DomainError("TOO_MANY", `${MAX_PHOTOS} photos maximum par véhicule.`);
-      await tx.vehicle.update({ where: { id: vehicle.id }, data: { photos: [...vehicle.photos, url] } });
+      const { op, photos } = await photoTarget(tx, operationId);
+      if (photos.length >= MAX_PHOTOS) throw new DomainError("TOO_MANY", `${MAX_PHOTOS} photos maximum par véhicule.`);
+      await tx.vehicle.update({ where: { id: op.vehicleId }, data: { photos: serializePhotos([...photos, url]) } });
       await audit(tx, actor, { action: "operation.photo.add", entityType: "Operation", entityId: op.id, after: { url } });
     });
   } catch (e) {
@@ -506,9 +507,9 @@ export async function addOperationPhoto(actor: Actor, operationId: string, bytes
 export async function removeOperationPhoto(actor: Actor, operationId: string, url: string) {
   requirePermission(actor, "operations.manage");
   await inTransaction(async (tx) => {
-    const { op, vehicle } = await photoTarget(tx, operationId);
-    if (!vehicle.photos.includes(url)) throw new DomainError("NOT_FOUND", "Photo introuvable.");
-    await tx.vehicle.update({ where: { id: vehicle.id }, data: { photos: vehicle.photos.filter((p) => p !== url) } });
+    const { op, photos } = await photoTarget(tx, operationId);
+    if (!photos.includes(url)) throw new DomainError("NOT_FOUND", "Photo introuvable.");
+    await tx.vehicle.update({ where: { id: op.vehicleId }, data: { photos: serializePhotos(photos.filter((p) => p !== url)) } });
     await audit(tx, actor, { action: "operation.photo.remove", entityType: "Operation", entityId: op.id, before: { url } });
   });
   await deleteStoredPhoto(url);
@@ -518,9 +519,9 @@ export async function removeOperationPhoto(actor: Actor, operationId: string, ur
 export async function setCoverPhoto(actor: Actor, operationId: string, url: string) {
   requirePermission(actor, "operations.manage");
   await inTransaction(async (tx) => {
-    const { op, vehicle } = await photoTarget(tx, operationId);
-    if (!vehicle.photos.includes(url)) throw new DomainError("NOT_FOUND", "Photo introuvable.");
-    await tx.vehicle.update({ where: { id: vehicle.id }, data: { photos: [url, ...vehicle.photos.filter((p) => p !== url)] } });
+    const { op, photos } = await photoTarget(tx, operationId);
+    if (!photos.includes(url)) throw new DomainError("NOT_FOUND", "Photo introuvable.");
+    await tx.vehicle.update({ where: { id: op.vehicleId }, data: { photos: serializePhotos([url, ...photos.filter((p) => p !== url)]) } });
     await audit(tx, actor, { action: "operation.photo.cover", entityType: "Operation", entityId: op.id, after: { url } });
   });
 }
@@ -544,10 +545,10 @@ export async function addOperationPhotoUrl(actor: Actor, operationId: string, ra
   requirePermission(actor, "operations.manage");
   const url = normalizePhotoUrl(rawUrl);
   await inTransaction(async (tx) => {
-    const { op, vehicle } = await photoTarget(tx, operationId);
-    if (vehicle.photos.length >= MAX_PHOTOS) throw new DomainError("TOO_MANY", `${MAX_PHOTOS} photos maximum par véhicule.`);
-    if (vehicle.photos.includes(url)) throw new DomainError("DUPLICATE", "Cette photo est déjà sur la fiche.");
-    await tx.vehicle.update({ where: { id: vehicle.id }, data: { photos: [...vehicle.photos, url] } });
+    const { op, photos } = await photoTarget(tx, operationId);
+    if (photos.length >= MAX_PHOTOS) throw new DomainError("TOO_MANY", `${MAX_PHOTOS} photos maximum par véhicule.`);
+    if (photos.includes(url)) throw new DomainError("DUPLICATE", "Cette photo est déjà sur la fiche.");
+    await tx.vehicle.update({ where: { id: op.vehicleId }, data: { photos: serializePhotos([...photos, url]) } });
     await audit(tx, actor, { action: "operation.photo.add_link", entityType: "Operation", entityId: op.id, after: { url } });
   });
   return url;
