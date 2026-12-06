@@ -6,7 +6,8 @@
 // des chaînes dont les valeurs autorisées sont décrites en commentaire et
 // typées côté TypeScript dans src/lib/domain/enums.ts. La liste des photos du
 // véhicule est stockée en JSON, le taux de change en chaîne décimale (8
-// chiffres) — jamais de flottants.
+// chiffres) — jamais de flottants. Les fichiers (photos, preuves) restent
+// dans la base (StoredFile, BLOB) : une seule sauvegarde couvre tout.
 
 generator client {
   provider = "prisma-client-js"
@@ -62,9 +63,9 @@ model Session {
 }
 
 model VerificationCode {
-  id        String   @id @default(cuid())
+  id        String              @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   purpose   String // VerificationPurpose : EMAIL | PASSWORD_RESET
   codeHash  String
   attempts  Int      @default(0)
@@ -114,7 +115,7 @@ model Setting {
 // ─────────────────────────────── Véhicules & opérations ───────────────────────────────
 
 model Vehicle {
-  id                String   @id @default(cuid())
+  id                String      @id @default(cuid())
   make              String
   model             String
   year              Int?
@@ -122,26 +123,26 @@ model Vehicle {
   damageDescription String
   location          String
   photos            String   @default("[]") // liste JSON des URLs de photos (voir src/lib/domain/photos.ts)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
   operations        Operation[]
 }
 
 model Operation {
-  id                    String    @id @default(cuid())
-  slug                  String    @unique
+  id                    String           @id @default(cuid())
+  slug                  String           @unique
   title                 String
   description           String
   risks                 String
   vehicleId             String
-  vehicle               Vehicle   @relation(fields: [vehicleId], references: [id])
+  vehicle               Vehicle          @relation(fields: [vehicleId], references: [id])
   status                String    @default("DRAFT") // OperationStatus : DRAFT | IN_REVIEW | PUBLISHED | FUNDING_OPEN | FUNDED | ACQUISITION | REPAIR | READY_FOR_SALE | ON_SALE | SOLD | CLOSING_PENDING | CLOSED | SUSPENDED | CANCELLED | ARCHIVED
   statusBeforeSuspend   String?
   // Financement
   acquisitionBudget     BigInt // budget total prévisionnel (achat + travaux + frais)
   companyContribution   BigInt // E : apport de l'entreprise
   investorTarget        BigInt // montant recherché auprès des particuliers
-  investorFunded        BigInt    @default(0) // P courant (maintenu dans la même transaction que l'investissement)
+  investorFunded        BigInt           @default(0) // P courant (maintenu dans la même transaction que l'investissement)
   minInvestment         BigInt
   maxPerInvestor        BigInt?
   estimatedDurationDays Int?
@@ -151,8 +152,8 @@ model Operation {
   salePrice             BigInt?
   soldAt                DateTime?
   publishedAt           DateTime?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
   budgetLines   BudgetLine[]
   expenses      OperationExpense[]
@@ -164,22 +165,22 @@ model Operation {
 }
 
 model OperationStatusChange {
-  id          String   @id @default(cuid())
+  id          String          @id @default(cuid())
   operationId String
-  operation   Operation @relation(fields: [operationId], references: [id])
+  operation   Operation       @relation(fields: [operationId], references: [id])
   from        String // OperationStatus (voir Operation.status)
   to          String // OperationStatus (voir Operation.status)
   reason      String?
   actorId     String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime        @default(now())
 
   @@index([operationId])
 }
 
 model BudgetLine {
-  id          String @id @default(cuid())
+  id          String          @id @default(cuid())
   operationId String
-  operation   Operation @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  operation   Operation       @relation(fields: [operationId], references: [id], onDelete: Cascade)
   category    String // ExpenseCategory : ACQUISITION | TRANSPORT | STORAGE | PARTS | LABOR | ADMIN_FEES | TAXES | SALE_FEES | COMMISSIONS | OTHER
   label       String
   amount      BigInt
@@ -188,9 +189,9 @@ model BudgetLine {
 }
 
 model OperationExpense {
-  id           String    @id @default(cuid())
+  id           String          @id @default(cuid())
   operationId  String
-  operation    Operation @relation(fields: [operationId], references: [id])
+  operation    Operation       @relation(fields: [operationId], references: [id])
   category     String // ExpenseCategory (voir BudgetLine.category)
   label        String
   amount       BigInt
@@ -202,7 +203,7 @@ model OperationExpense {
   reviewedById String?
   reviewedAt   DateTime?
   reviewNote   String?
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime        @default(now())
 
   @@index([operationId])
 }
@@ -220,18 +221,18 @@ model OperationUpdate {
 }
 
 model Investment {
-  id                  String            @id @default(cuid())
+  id                  String              @id @default(cuid())
   userId              String
-  user                User              @relation(fields: [userId], references: [id])
+  user                User                @relation(fields: [userId], references: [id])
   operationId         String
-  operation           Operation         @relation(fields: [operationId], references: [id])
+  operation           Operation           @relation(fields: [operationId], references: [id])
   amount              BigInt
   status              String            @default("ACTIVE") // InvestmentStatus : ACTIVE | SETTLED | REFUNDED
   riskAcceptedAt      DateTime
   termsVersion        String
-  ledgerTransactionId String            @unique
-  ledgerTransaction   LedgerTransaction @relation(fields: [ledgerTransactionId], references: [id])
-  createdAt           DateTime          @default(now())
+  ledgerTransactionId String              @unique
+  ledgerTransaction   LedgerTransaction   @relation(fields: [ledgerTransactionId], references: [id])
+  createdAt           DateTime            @default(now())
   settlement          InvestorSettlement?
 
   @@index([userId])
@@ -241,9 +242,9 @@ model Investment {
 // ─────────────────────────────── Clôture & règlements ───────────────────────────────
 
 model OperationClosure {
-  id                      String              @id @default(cuid())
-  operationId             String              @unique
-  operation               Operation           @relation(fields: [operationId], references: [id])
+  id                      String               @id @default(cuid())
+  operationId             String               @unique
+  operation               Operation            @relation(fields: [operationId], references: [id])
   status                  String              @default("DRAFT") // ClosureStatus : DRAFT | VALIDATED
   revenue                 BigInt // recettes (prix de vente)
   totalCosts              BigInt // somme des dépenses approuvées
@@ -256,10 +257,10 @@ model OperationClosure {
   lossRule                String
   formulaVersion          String
   preparedById            String
-  preparedAt              DateTime            @default(now())
+  preparedAt              DateTime             @default(now())
   validatedById           String?
   validatedAt             DateTime?
-  ledgerTransactionId     String?             @unique
+  ledgerTransactionId     String?              @unique
   settlements             InvestorSettlement[]
 }
 
@@ -285,29 +286,29 @@ model InvestorSettlement {
 // ─────────────────────────────── Grand livre (immuable) ───────────────────────────────
 
 model LedgerAccount {
-  id          String   @id @default(cuid())
+  id          String            @id @default(cuid())
   type        String // LedgerAccountType : USER_WALLET | OPERATION_POOL | COMPANY | EXTERNAL
-  code        String   @unique
-  userId      String?  @unique
-  user        User?    @relation(fields: [userId], references: [id])
-  operationId String?  @unique
-  operation   Operation? @relation(fields: [operationId], references: [id])
+  code        String            @unique
+  userId      String?           @unique
+  user        User?             @relation(fields: [userId], references: [id])
+  operationId String?           @unique
+  operation   Operation?        @relation(fields: [operationId], references: [id])
   currency    String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime          @default(now())
   entries     LedgerEntry[]
 }
 
 model LedgerTransaction {
-  id             String             @id @default(cuid())
-  reference      String             @unique
-  idempotencyKey String             @unique
+  id             String                @id @default(cuid())
+  reference      String                @unique
+  idempotencyKey String                @unique
   type           String // LedgerTransactionType : DEPOSIT | WITHDRAWAL | INVESTMENT | REFUND | CLOSURE_FUNDING | CLAIM | ADJUSTMENT | REVERSAL
   description    String
   createdById    String?
-  reversesId     String?            @unique
-  reverses       LedgerTransaction? @relation("Reversal", fields: [reversesId], references: [id])
-  reversedBy     LedgerTransaction? @relation("Reversal")
-  createdAt      DateTime           @default(now())
+  reversesId     String?               @unique
+  reverses       LedgerTransaction?    @relation("Reversal", fields: [reversesId], references: [id])
+  reversedBy     LedgerTransaction?    @relation("Reversal")
+  createdAt      DateTime              @default(now())
   entries        LedgerEntry[]
   investment     Investment?
   settlement     InvestorSettlement?
@@ -364,22 +365,22 @@ model Notification {
 // ─────────────────────────── Agents locaux & dépôts (CDC §9, §11, §12) ───────────────────────────
 
 model Agent {
-  id             String   @id @default(cuid())
-  userId         String   @unique
-  user           User     @relation(fields: [userId], references: [id])
+  id             String      @id @default(cuid())
+  userId         String      @unique
+  user           User        @relation(fields: [userId], references: [id])
   displayName    String
   countryCode    String
-  country        Country  @relation(fields: [countryCode], references: [code])
+  country        Country     @relation(fields: [countryCode], references: [code])
   city           String
   zone           String?
   status         String   @default("PENDING") // AgentStatus : PENDING | ACTIVE | UNAVAILABLE | SUSPENDED
-  canDeposit     Boolean  @default(true)
-  canWithdraw    Boolean  @default(false)
+  canDeposit     Boolean     @default(true)
+  canWithdraw    Boolean     @default(false)
   hours          String?
   instructions   String?
   supportContact String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   paymentMethods AgentPaymentMethod[]
   deposits       DepositRequest[]
@@ -462,10 +463,10 @@ model DepositRequest {
 }
 
 model WithdrawalRequest {
-  id                 String    @id @default(cuid())
-  reference          String    @unique
+  id                 String           @id @default(cuid())
+  reference          String           @unique
   userId             String
-  user               User      @relation(fields: [userId], references: [id])
+  user               User             @relation(fields: [userId], references: [id])
   amount             BigInt
   provider           String // Flooz, T-Money, Orange Money, virement bancaire…
   beneficiaryName    String
@@ -475,10 +476,28 @@ model WithdrawalRequest {
   processedById      String?
   processedAt        DateTime?
   payoutReference    String? // référence du transfert sortant donné par l'opérateur
-  debitTransactionId String?   @unique
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  debitTransactionId String?          @unique
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   @@index([status, createdAt])
   @@index([userId])
+}
+
+// ───────────────────────── Stockage des fichiers (dans la base) ─────────────────────────
+// Les photos de véhicules et les preuves de dépôt sont stockées dans la base
+// SQLite du VPS (BLOB) — une seule sauvegarde du fichier de base couvre tout.
+// Lecture publique : /api/photos/… ; lecture contrôlée : /api/fichiers/….
+
+model StoredFile {
+  id        String   @id @default(uuid())
+  bucket    String // "vehicle-photos" (public) | "deposit-proofs" (privé)
+  path      String // chemin logique, ex. "operations/<opId>/<uuid>.jpg" ou "deposits/<userId>/<uuid>.jpg"
+  mime      String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@unique([bucket, path])
+  @@index([bucket])
 }
