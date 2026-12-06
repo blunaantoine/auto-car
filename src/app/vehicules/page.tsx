@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { OperationStatus } from "@prisma/client";
+import type { OperationStatus } from "@/lib/domain/enums";
 import { prisma } from "@/lib/db";
 import { OperationCard } from "@/components/operation-card";
 import { Empty, PageHeader } from "@/components/ui";

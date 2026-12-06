@@ -1,3 +1,4 @@
+import type { OperationStatus } from "@/lib/domain/enums";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { randomUUID } from "node:crypto";
@@ -9,6 +10,7 @@ import { EXPENSE_CATEGORY_LABELS, formatDate } from "@/lib/labels";
 import { formatMoney, percent } from "@/lib/money";
 import { getLossRule, getSetting } from "@/lib/services/settings";
 import { getWalletSummary } from "@/lib/services/wallet";
+import { photosOf } from "@/lib/domain/photos";
 import { CarPlaceholder, KeyValue, Notice, Progress, Section, StatusBadge } from "@/components/ui";
 import { InvestForm } from "@/components/invest-form";
 
@@ -26,7 +28,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
     where: { slug },
     include: { vehicle: true, budgetLines: true, updates: { orderBy: { createdAt: "desc" } }, closure: true, _count: { select: { investments: true } } },
   });
-  if (!op || !PUBLIC_STATUSES.includes(op.status)) notFound();
+  if (!op || !PUBLIC_STATUSES.includes(op.status as OperationStatus)) notFound();
 
   const user = await getCurrentUser();
   const [lossRule, globalMin] = await Promise.all([getLossRule(), getSetting("MIN_INVESTMENT").then(BigInt)]);
@@ -36,29 +38,30 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
   const myInvestments = user ? await prisma.investment.findMany({ where: { userId: user.id, operationId: op.id } }) : [];
   const myTotal = myInvestments.reduce((a, i) => a + i.amount, 0n);
   const v = op.vehicle;
+  const photos = photosOf(v);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
       <Link href="/vehicules" className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-muted shadow-xs ring-1 ring-inset ring-line transition hover:text-ink">← Catalogue</Link>
       <div className="mt-4 mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-[1.65rem] font-extrabold leading-tight tracking-tight text-ink sm:text-3xl">{op.title}</h1>
-        <StatusBadge status={op.status} />
+        <StatusBadge status={op.status as OperationStatus} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-6">
           <div className="grid gap-3 overflow-hidden rounded-2xl">
             <div className="aspect-[16/9] overflow-hidden rounded-2xl bg-gray-100 ring-1 ring-line/70">
-              {v.photos[0] ? (
+              {photos[0] ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={v.photos[0]} alt={`${v.make} ${v.model}`} className="h-full w-full object-cover" />
+                <img src={photos[0]} alt={`${v.make} ${v.model}`} className="h-full w-full object-cover" />
               ) : (
                 <CarPlaceholder label={`${v.make} ${v.model}`} />
               )}
             </div>
-            {v.photos.length > 1 && (
+            {photos.length > 1 && (
               <div className="grid grid-cols-4 gap-3">
-                {v.photos.slice(1, 5).map((p) => (
+                {photos.slice(1, 5).map((p) => (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img key={p} src={p} alt="" className="aspect-[4/3] w-full rounded-xl object-cover ring-1 ring-line/70" />
                 ))}
@@ -83,11 +86,11 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
           <Section title="Budget prévisionnel">
             {op.budgetLines.length > 0 ? (
               <KeyValue items={[
-                ...op.budgetLines.map((l) => [EXPENSE_CATEGORY_LABELS[l.category], formatMoney(l.amount)] as [string, string]),
+                ...op.budgetLines.map((l) => [EXPENSE_CATEGORY_LABELS[l.category as keyof typeof EXPENSE_CATEGORY_LABELS], formatMoney(l.amount)] as [string, string]),
                 ["Total", formatMoney(op.acquisitionBudget)],
               ]} />
             ) : (
-              <KeyValue items={[["Budget total", formatMoney(op.acquisitionBudget)]]} />
+              <KeyValue items=[["Budget total", formatMoney(op.acquisitionBudget)]] />
             )}
             <p className="mt-3 text-xs text-muted">Prévisionnel : les dépenses réelles sont enregistrées avec justificatifs et figurent dans le récapitulatif de clôture.</p>
           </Section>

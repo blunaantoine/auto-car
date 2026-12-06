@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/money";
 import { requestWithdrawalAction, cancelWithdrawalAction } from "@/app/actions/investor";
 import { ActionForm, Field } from "@/components/action-form";
 import { Badge, Empty, Notice, PageHeader, Section, Stat } from "@/components/ui";
-import type { WithdrawalStatus } from "@prisma/client";
+import type { WithdrawalStatus } from "@/lib/domain/enums";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Retrait" };
@@ -93,7 +93,7 @@ export default async function WithdrawalPage() {
                       </td>
                       <td className="text-right tabular-nums whitespace-nowrap font-semibold">{formatMoney(w.amount)}</td>
                       <td>
-                        <Badge tone={tone(w.status)}>{WITHDRAWAL_STATUS_LABELS[w.status]}</Badge>
+                        <Badge tone={tone(w.status as WithdrawalStatus)}>{WITHDRAWAL_STATUS_LABELS[w.status as keyof typeof WITHDRAWAL_STATUS_LABELS]}</Badge>
                         {w.rejectReason && <div className="mt-1 text-xs text-red-700">{w.rejectReason}</div>}
                         {w.payoutReference && <div className="mt-1 text-xs text-muted">Transfert {w.payoutReference}</div>}
                       </td>
@@ -123,7 +123,7 @@ export default async function WithdrawalPage() {
       <div className="mt-6">
         <Notice>
           Le montant est réservé sur votre portefeuille dès la demande : il ne peut plus être investi, mais il reste visible dans
-          l&apos;historique. En cas de refus ou d&apos;annulation, il est recrédité automatiquement.
+          l&apos;historique. En cas de refus ou d'annulation, il est recrédité automatiquement.
         </Notice>
       </div>
     </>
