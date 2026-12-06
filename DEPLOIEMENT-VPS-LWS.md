@@ -1,239 +1,153 @@
-# Déploiement sur VPS LWS — base de données en SQL pur
+# Déploiement sur VPS LWS — application Next.js + SQLite locale
 
-Ce guide décrit l'installation complète sur un VPS LWS (Debian/Ubuntu) : PostgreSQL
-en local, application Next.js exécutée en continu, reverse proxy Nginx avec HTTPS.
-**Plus de Supabase ni de Vercel : tout tourne sur votre serveur.**
+Ce guide décrit l'installation complète sur un VPS LWS : application Next.js exécutée
+en continu sous pm2, base **SQLite** locale (fichier unique, WAL), reverse proxy Nginx
+avec HTTPS. **Un seul serveur, aucune dépendance à Vercel, Supabase, PostgreSQL ou PgBouncer.**
 
-La base est créée **en SQL pur** avec les deux fichiers du dépôt :
+## Architecture
 
-| Fichier | Rôle | Obligatoire ? |
-|---|---|---|
-| `prisma/sql/01_structure.sql` | Tables, index, triggers d'immuabilité du grand livre, enregistrement des migrations dans `_prisma_migrations` | **Oui** |
-| `prisma/sql/02_seed_demo.sql` | Données de démonstration (comptes, opérations, agents, dépôt en attente) | Non — démo uniquement |
+```
+Internet ──HTTPS──▶ Nginx (:443) ──▶ Next.js (pm2, 127.0.0.1:3011) ──▶ SQLite (/var/local/interglobe/data/interglobe.db)
+                                         │
+                                         └── photos : /var/local/interglobe/photos/ (public/private)
+```
+
+La base et les photos vivent **hors du dossier de l'application** : une mise à jour du
+code (`git reset --hard`) ne les efface jamais. La sauvegarde quotidienne copie la base
+dans `/var/backups/interglobe/` (rétention 28 jours).
+
+Le port applicatif est **3011** (le port 3000 étant déjà occupé sur ce serveur) et le
+pool de connexions SQLite est limité à une connexion (`connection_limit=1`) : toutes les
+écritures sont sérialisées, condition de l'intégrité du grand livre.
 
 ## 1. Prérequis
 
-- VPS LWS sous **Ubuntu 22.04/24.04** ou **Debian 12/13**, accès SSH root ou sudo.
-- Un nom de domaine pointant vers l'IP du VPS (pour le certificat HTTPS).
-- PostgreSQL **16 ou 17** (le projet cible PostgreSQL 16).
-
-## 2. Installer PostgreSQL et créer la base
+- VPS LWS sous Debian 12/13 ou Ubuntu 22.04/24.04, accès root.
+- Node.js 20 **au niveau système** (visible par tous les utilisateurs, pas seulement root) :
 
 ```bash
-sudo apt update && sudo apt install -y postgresql
+curl -fsSL https://deb.nodesource.com/setup_20.x -o /tmp/nodesource-setup.sh
+bash /tmp/nodesource-setup.sh && apt install -y nodejs git
 ```
 
-Créer le rôle et la base (choisissez un mot de passe fort) :
+- DNS : `interglobe.duckdns.org` (ou votre domaine) pointe vers l'IP publique du VPS.
+
+## 2. Application (étape 5)
 
 ```bash
-sudo -u postgres psql <<'SQL'
-CREATE ROLE interglobe LOGIN PASSWORD 'MOT_DE_PASSE_FORT_ICI';
-CREATE DATABASE interglobe OWNER interglobe;
-SQL
+mkdir -p /opt/interglobe/bin && cd /opt/interglobe/bin
+curl -fsSLO https://raw.githubusercontent.com/blunaantoine/auto-car/main/vps/app/05-application.sh
+curl -fsSLO https://raw.githubusercontent.com/blunaantoine/auto-car/main/vps/app/06-nginx-https.sh
+bash 05-application.sh
 ```
 
-PostgreSQL n'écoute que sur `localhost` par défaut : **rien à exposer**, c'est la
-configuration la plus sûre. Le pare-feu du VPS (LWS ou `ufw`) n'ouvre que SSH,
-80 et 443 — jamais le port 5432.
-
-## 3. Créer la base — deux méthodes
-
-### Méthode A : SQL pur (recommandée sur le VPS)
+Au **premier lancement**, le script s'arrête normalement pour vous faire créer le `.env`.
+Générez une chaîne aléatoire puis créez le fichier (collez le bloc d'une traite) :
 
 ```bash
-sudo apt install -y git
-git clone https://github.com/blunaantoine/auto-car.git
-cd auto-car
-git checkout claude/dazzling-turing-1e4qaa   # branche de travail
-
-psql "postgresql://interglobe:MOT_DE_PASSE@localhost:5432/interglobe" \
-     -1 -v ON_ERROR_STOP=1 -f prisma/sql/01_structure.sql
-```
-
-Données de démonstration (facultatif — seulement pour tester) :
-
-```bash
-psql "postgresql://interglobe:MOT_DE_PASSE@localhost:5432/interglobe" \
-     -1 -v ON_ERROR_STOP=1 -f prisma/sql/02_seed_demo.sql
-```
-
-Deux points importants :
-
-- **`-1` (une seule transaction) est indispensable** pour le seed : le grand livre
-  impose des transactions équilibrées par trigger, vérifié à la fin de la transaction.
-- `01_structure.sql` inclut les migrations **via `\ir` vers `prisma/migrations/…`** :
-  exécutez-le depuis le dépôt cloné (chemins relatifs), et ne supprimez pas ce dossier.
-- Les migrations sont enregistrées avec leurs checksums officiels : les
-  `prisma migrate deploy` suivants (dont celui du build) ne réappliqueront rien.
-
-### Base de production sans données de démonstration
-
-Si vous ne chargez que `01_structure.sql`, ajoutez les pays puis le premier compte
-SUPER_ADMIN (l'inscription publique ne crée que des investisseurs) :
-
-```sql
--- Pays (source d'inscription et des agents)
-INSERT INTO "Country" (code, name, flag, "dialCode", currency, timezone, active, "createdAt", "updatedAt") VALUES
-  ('TG', 'Togo', '🇹🇬', '+228', 'XOF', 'Africa/Lome', true, now(), now()),
-  ('BJ', 'Bénin', '🇧🇯', '+229', 'XOF', 'Africa/Porto-Novo', true, now(), now()),
-  ('CI', 'Côte d''Ivoire', '🇨🇮', '+225', 'XOF', 'Africa/Abidjan', true, now(), now()),
-  ('SN', 'Sénégal', '🇸🇳', '+221', 'XOF', 'Africa/Dakar', true, now(), now()),
-  ('BF', 'Burkina Faso', '🇧🇫', '+226', 'XOF', 'Africa/Ouagadougou', true, now(), now()),
-  ('GH', 'Ghana', '🇬🇭', '+233', 'GHS', 'Africa/Accra', true, now(), now()),
-  ('CM', 'Cameroun', '🇨🇲', '+237', 'XAF', 'Africa/Douala', true, now(), now()),
-  ('FR', 'France', '🇫🇷', '+33', 'EUR', 'Europe/Paris', false, now(), now());
-```
-
-Générer le hash du mot de passe (depuis le dossier du dépôt, `bcryptjs` y est installé) :
-
-```bash
-npm ci && node -e "console.log(require('bcryptjs').hashSync('VOTRE-MOT-DE-PASSE-FORT', 12))"
-```
-
-Puis insérer le compte et son portefeuille :
-
-```sql
-INSERT INTO "User" (id, email, "firstName", "lastName", "passwordHash", "countryCode",
-                    city, role, status, "emailVerifiedAt", "createdAt", "updatedAt")
-VALUES ('usr_admin01', 'admin@votre-domaine.fr', 'Prénom', 'Nom', '<HASH_BCRYPT>',
-        'TG', 'Lomé', 'SUPER_ADMIN', 'ACTIVE', now(), now(), now());
-
-INSERT INTO "LedgerAccount" (id, type, code, "userId", currency, "createdAt")
-VALUES ('acct_admin01', 'USER_WALLET', 'WALLET:usr_admin01', 'usr_admin01', 'XOF', now());
-```
-
-### Méthode B : via Prisma (équivalente)
-
-```bash
-npx prisma migrate deploy   # avec DATABASE_URL et DIRECT_URL du VPS (cf. .env plus bas)
-```
-
-`npm run db:seed` est **refusé quand `NODE_ENV=production`** (garde-fou du code) :
-sur le VPS, utilisez le dump SQL `02_seed_demo.sql` pour charger la démonstration.
-
-## 4. Installer Node.js et l'application
-
-```bash
-# Node.js 20 LTS (NodeSource)
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
-node -v   # v20.x
-```
-
-Fichier `.env` à la racine du dépôt :
-
-```bash
-cp .env.example .env && nano .env
-```
-
-```
-# VPS : les deux variables valent la même URL locale (pas de pooler pgbouncer)
-DATABASE_URL="postgresql://interglobe:MOT_DE_PASSE@localhost:5432/interglobe"
-DIRECT_URL="postgresql://interglobe:MOT_DE_PASSE@localhost:5432/interglobe"
-
-# Photos sur le disque du VPS (Supabase laissé vide → stockage local activé)
-SUPABASE_URL=""
-SUPABASE_SERVICE_ROLE_KEY=""
+openssl rand -hex 24
+cat > /opt/interglobe/app/.env <<'EOF'
+DATABASE_URL="file:/var/local/interglobe/data/interglobe.db?connection_limit=1"
 PHOTOS_DIR="/var/local/interglobe/photos"
+DB_HEALTH_TOKEN="COLLEZ-ICI-LA-CHAINE-GENEREE"
+EOF
+chmod 600 /opt/interglobe/app/.env
+chown interglobe:interglobe /opt/interglobe/app/.env
 ```
 
-Créer le dossier photos et compiler :
+Relancez : `bash 05-application.sh`. Le script crée la base SQLite au **premier**
+démarrage uniquement (`prisma/sql/sqlite/01_structure.sql` : tables + contraintes CHECK
+métier), puis applique de façon idempotente le WAL, les **triggers d'immuabilité** et les
+**pays de départ** (`vps/app/init-sqlite.ts`). À chaque relance ultérieure, la base
+existante est conservée telle quelle.
+
+## 3. HTTPS (étape 6)
 
 ```bash
-sudo mkdir -p /var/local/interglobe/photos && sudo chown -R $USER /var/local/interglobe/photos
-npm ci
-npm run build   # prisma generate && prisma migrate deploy && next build
+bash 06-nginx-https.sh
 ```
 
-Le `prisma migrate deploy` du build est sans effet si la base vient du SQL
-(`_prisma_migrations` déjà renseignée) — c'est voulu et sans risque.
+Crée le vhost Nginx et le certificat Let's Encrypt, renouvelé automatiquement.
 
-## 5. Exécuter en continu (pm2)
+## 4. Compte administrateur initial
+
+Depuis `/opt/interglobe/app` (une seule fois ; le pays « TG » doit être actif) :
 
 ```bash
-sudo npm install -g pm2
-pm2 start npm --name interglobe -- start
-pm2 save
-pm2 startup   # exécuter la commande affichée : redémarrage automatique après reboot
-pm2 logs interglobe   # journal en continu (Ctrl+C pour sortir)
+cd /opt/interglobe/app
+sudo -u interglobe -H npx tsx vps/app/creer-superadmin.ts "vous@exemple.com" "Prénom" "Nom" "TG" 'MotDePasseFort12'
 ```
 
-L'application écoute sur `127.0.0.1:3000`.
-
-## 6. Nginx + HTTPS
+## 5. Sauvegardes (étape 3)
 
 ```bash
-sudo apt install -y nginx certbot python3-certbot-nginx
-sudo nano /etc/nginx/sites-available/interglobe
+cd /opt/interglobe/bin
+curl -fsSLO https://raw.githubusercontent.com/blunaantoine/auto-car/main/vps/db/03-sauvegardes.sh
+bash 03-sauvegardes.sh
 ```
 
-```nginx
-server {
-    listen 80;
-    server_name votre-domaine.fr;
-    client_max_body_size 6M;   # photos jusqu'à 5 Mo
+Sauvegarde quotidienne à 03h30 (copie cohérente via `sqlite3 .backup`, compression, purge
+à 28 jours). La procédure de restauration s'affiche à l'installation.
 
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
+## 6. Vérifications (étape 4)
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/interglobe /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d votre-domaine.fr   # HTTPS + renouvellement automatique
+cd /opt/interglobe/bin
+curl -fsSLO https://raw.githubusercontent.com/blunaantoine/auto-car/main/vps/db/04-tests.sh
+bash 04-tests.sh
 ```
 
-## 7. Après le premier lancement
+Vérifie : application locale, sonde de santé `/api/sante-db`, intégrité de la base,
+présence des triggers d'immuabilité, équilibre comptable du grand livre, pays de départ,
+pm2 et démarrage automatique, page publique HTTPS.
 
-- **Changer immédiatement les mots de passe de démonstration** si vous avez chargé
-  `02_seed_demo.sql` (mot de passe commun `Demo2026interglobe`), puis suspendre ou
-  supprimer les comptes de démo une fois vos vrais comptes créés (back-office
-  `/admin/utilisateurs`).
-- Vérifier `/admin` : journal d'audit rempli, grand livre équilibré.
-- Un dépôt d'agents réel exige des agents actifs : créer les agents dans
-  `/admin/agents` (pages CDC §9–12).
-
-## 8. Sauvegardes quotidiennes
+## 7. Nettoyage de l'ancienne infrastructure PostgreSQL (si applicable)
 
 ```bash
-sudo mkdir -p /var/backups/interglobe
-sudo crontab -e
+cd /opt/interglobe/bin
+curl -fsSLO https://raw.githubusercontent.com/blunaantoine/auto-car/main/vps/db/07-nettoyage-postgresql.sh
+bash 07-nettoyage-postgresql.sh
 ```
 
-```
-0 3 * * * sudo -u postgres pg_dump -Fc -f /var/backups/interglobe/interglobe-$(date +\%F).dump interglobe
-0 4 * * 0 find /var/backups/interglobe -name '*.dump' -mtime +28 -delete
-```
+Supprime la base `interglobe` et ses rôles, PgBouncer, le vhost et le certificat de
+`interglobe-db.duckdns.org`. **Ne touche à aucune autre base, aucun autre site du serveur.**
+Si d'autres bases PostgreSQL existent, le serveur PostgreSQL est laissé en place.
 
-Test de restauration à faire une fois (sur une base jetable) :
+## 8. Mettre à jour l'application (sans toucher aux données)
 
 ```bash
-createdb -O interglobe interglobe_test_restore
-pg_restore -d interglobe_test_restore /var/backups/interglobe/interglobe-AAAA-MM-JJ.dump
+bash /opt/interglobe/bin/05-application.sh
 ```
 
-## 9. Mettre à jour l'application
+Le script récupère le nouveau code, reconstruit et recharge pm2 — la base SQLite et les
+photos ne sont jamais effacées. Si le schéma Prisma a changé :
 
 ```bash
-cd /chemin/vers/auto-car
-git pull
-npm ci
-npm run build   # applique les nouvelles migrations automatiquement
-pm2 restart interglobe
+cd /opt/interglobe/app
+sudo -u interglobe -H npx prisma db push --skip-generate
+sudo -u interglobe -H npx tsx vps/app/init-sqlite.ts
 ```
 
-## 10. Dépannage rapide
+(`db push` adapte les tables sans détruire les données ; les contraintes CHECK et les
+triggers posés à l'installation sont préservés.)
+
+## 9. Dépannage
 
 | Symptôme | À vérifier |
 |---|---|
-| Page « erreur serveur » | `pm2 logs interglobe` — souvent `DATABASE_URL` incorrect ou PostgreSQL arrêté (`systemctl status postgresql`) |
-| `psql: error: authentication failed` | Mot de passe du rôle dans la chaîne de connexion / `.env` |
-| Upload de photo refusé | `PHOTOS_DIR` absent du `.env`, ou dossier non accessible en écriture |
-| Migrations qui s'appliquent au build | Normal : seulement les **nouvelles** (`_prisma_migrations` conservé) |
-| Site inaccessible | `nginx -t`, statut du site (`sites-enabled`), certificat (`certbot renew --dry-run`) |
+| HTTP 502 | `pm2 list` vide → relancer `05-application.sh` ; logs : `/var/log/interglobe/app-err.log` |
+| L'app répond mais la sonde échoue | `sqlite3 /var/local/interglobe/data/interglobe.db 'PRAGMA integrity_check;'` ; droits du fichier (`ls -l`, doit appartenir à `interglobe`) |
+| Certificat refusé au renouvellement | DNS du domaine toujours pointé vers l'IP du VPS (`certbot renew --dry-run`) |
+| « database is locked » | une seule instance applicative doit être en marche (`pm2 list` : 1 processus `interglobe`) |
+| Après reboot | `systemctl status pm2-interglobe` (activé automatiquement par `05-application.sh`) |
+
+## 10. Où sont les données
+
+| Emplacement | Contenu |
+|---|---|
+| `/var/local/interglobe/data/interglobe.db` | base SQLite (+ `-wal` / `-shm` en mode WAL) |
+| `/var/local/interglobe/photos/public/` | photos des véhicules |
+| `/var/local/interglobe/photos/private/` | preuves de dépôt (privées) |
+| `/var/log/interglobe/` | logs pm2 |
+| `/var/backups/interglobe/` | sauvegardes quotidiennes |
+| `/opt/interglobe/app/.env` | configuration (chmod 600) |

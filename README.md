@@ -3,15 +3,17 @@
 Plateforme d'investissement participatif dans l'achat, la remise en état et la revente de véhicules.
 Base : *Cahier des charges fonctionnel et technique v1.2 (novembre 2026)*.
 
-**Stack** : Next.js 15 (App Router, Server Actions) · TypeScript · PostgreSQL 16 · Prisma 6 · Tailwind CSS 4 · Vitest.
+**Stack** : Next.js 15 (App Router, Server Actions) · TypeScript · SQLite (fichier unique, WAL) · Prisma 6 · Tailwind CSS 4 · Vitest.
+**Hébergement** : un seul VPS (LWS) — application, base, photos, HTTPS. Aucune dépendance à Vercel, Supabase ou PostgreSQL.
 
-## Démarrage
+## Démarrage (développement local)
 
 ```bash
-cp .env.example .env          # adapter DATABASE_URL / TEST_DATABASE_URL
-npm install
-npx prisma migrate deploy     # schéma + triggers d'immuabilité
-npm run db:seed               # données de démonstration (refusé en production)
+cp .env.example .env          # adapter DATABASE_URL (SQLite) / TEST_DATABASE_URL
+npm install                   # génère le client Prisma
+npm run db:push               # crée la structure de la base SQLite
+npm run db:init               # WAL + triggers d'immuabilité + pays (idempotent)
+npm run db:seed               # données de démonstration (développement uniquement)
 npm run dev                   # http://localhost:3000
 ```
 
@@ -26,40 +28,33 @@ Comptes de démonstration (mot de passe `Demo2026interglobe`) :
 
 Les données de démo contiennent l'exemple du CDC de bout en bout : opération clôturée, B = 600 000 FCFA, et 540 000 FCFA réclamables par Ama.
 
-## Déploiement de test (Vercel + Supabase)
-
-- **Base** : projet Supabase `interglobe-test` (région Paris, eu-west-3). Le schéma est appliqué, les migrations sont enregistrées dans `_prisma_migrations`, et les données de démo sont chargées.
-- **Sécurité Supabase** : l'API REST publique (clé `anon`) n'a accès à aucune table : RLS est activé sans politique et les droits de `anon`/`authenticated` sont retirés. Seul le serveur Next.js y accède, via Prisma.
-- **Vercel** : importer le dépôt, framework Next.js, région `cdg1` (fixée dans `vercel.json`). Variables d'environnement :
-
-| Variable | Valeur |
-|---|---|
-| `DATABASE_URL` | Supabase → Connect → *Transaction pooler* (port 6543), en ajoutant `?pgbouncer=true&connection_limit=1` |
-| `DIRECT_URL` | Supabase → Connect → *Session pooler* (port 5432) |
-| `SUPABASE_URL` | `https://pghuascoofqnaqslukec.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API Keys → clé secrète (envoi des photos, serveur uniquement) |
-
-Photos : bucket public `vehicle-photos` (5 Mo max, JPEG/PNG/WebP). Les images sont réduites à 1920 px dans le navigateur avant l'envoi ; le serveur vérifie le vrai format du fichier.
-
-**Migrations automatiques** : le build Vercel exécute `prisma generate && prisma migrate deploy && next build`. Les nouvelles migrations s'appliquent donc à chaque déploiement, sans commande manuelle (éventuellement : `DATABASE_URL=… DIRECT_URL=… npx prisma migrate deploy` depuis un poste qui a accès à Supabase).
-
-**En cas d'erreur « Application error: a server-side exception… »** :
-1. Vérifier que le projet Supabase est bien actif (un projet gratuit est mis en pause après ~7 jours d'inactivité : bouton *Restore* dans le tableau de bord Supabase).
-2. Vérifier dans Vercel → Settings → Environment Variables que `DATABASE_URL` et `DIRECT_URL` existent toujours (et supprimer `DEV_SHOW_VERIFICATION_CODES` si présent).
-3. Les pages publiques restent consultables même si la base est injoignable (page d'accueil dégradée) ; le reste des pages affiche une page d'erreur française avec un bouton « Réessayer » au lieu du message brut.
-
 ## Déploiement en production sur VPS (LWS)
 
-La base est recréée en SQL pur sur le serveur : `prisma/sql/01_structure.sql` (structure complète, triggers du grand livre, migrations enregistrées) puis, pour la démonstration, `prisma/sql/02_seed_demo.sql`. Les photos sont stockées sur le disque du VPS (`PHOTOS_DIR`), sans Supabase. Guide pas à pas : **[DEPLOIEMENT-VPS-LWS.md](DEPLOIEMENT-VPS-LWS.md)**.
+Une seule machine : Nginx (HTTPS) → Next.js sous pm2 (127.0.0.1:3011) → base SQLite locale.
+La base (`/var/local/interglobe/data/`) et les photos (`/var/local/interglobe/photos/`) sont en dehors
+du dossier de l'application : elles survivent à toute mise à jour du code.
+
+Les scripts sont exécutés dans l'ordre (tous idempotents et non destructifs) :
+
+| Étape | Script | Rôle |
+|---|---|---|
+| 1–4 | (obsolètes — voir `vps/db/07-nettoyage-postgresql.sh`) | l'ancien socle PostgreSQL/PgBouncer est retiré proprement |
+| 5 | `vps/app/05-application.sh` | code depuis GitHub, build, **base SQLite** (structure + triggers + pays), pm2 |
+| 6 | `vps/app/06-nginx-https.sh` | vhost Nginx + certificat Let's Encrypt |
+| 3 | `vps/db/03-sauvegardes.sh` | sauvegarde quotidienne de la base (rétention 28 jours) |
+| 4 | `vps/db/04-tests.sh` | vérifications : app, sonde, intégrité, immuabilité, équilibre comptable, HTTPS |
+
+Guide pas à pas : **[DEPLOIEMENT-VPS-LWS.md](DEPLOIEMENT-VPS-LWS.md)**.
+Compte administrateur initial : `npx tsx vps/app/creer-superadmin.ts "email" "Prénom" "Nom" "TG" 'MotDePasse'`.
 
 ## Tests
 
 ```bash
-npm test               # 44 tests : unitaires + intégration sur PostgreSQL (TEST_DATABASE_URL)
+npm test               # 75 tests : unitaires + intégration sur SQLite (TEST_DATABASE_URL)
 npm run lint           # vérification TypeScript
 ```
 
-Les tests d'intégration couvrent les critères de recette du §20 : dépôt doublon, double clic, investissements concurrents, plafond, clôture à double approbation, réclamation idempotente, grand livre immuable et équilibré, opération figée après clôture, journal d'audit.
+Les tests d'intégration couvrent les critères de recette du §20 : dépôt doublon, double clic, investissements concurrents, plafond, clôture à double approbation, réclamation idempotente, grand livre immuable et équilibré, opération figée après clôture, journal d'audit, photos.
 
 ## Ce qui est livré
 
@@ -69,11 +64,12 @@ Les tests d'intégration couvrent les critères de recette du §20 : dépôt dou
 | §2.5 | Règle de perte paramétrable : `UNSET`, `PROPORTIONAL` ou `COMPANY_FIRST_LOSS`. Tant qu'elle vaut `UNSET`, toute clôture déficitaire est **bloquée**. |
 | §3 | Rôles et matrice de permissions (`src/lib/auth/permissions.ts`), avec contrôle des quatre yeux sur les dépenses et la clôture. |
 | §4 | Site public, catalogue filtrable, fiche véhicule, 15 états d'opération et transitions contrôlées avec historique. |
-| §5 | Inscription, vérification par code à usage unique (haché, limité en essais), sessions en base, limitation des tentatives de connexion, historique, « déconnecter toutes les sessions », suspension. |
-| §6 | Grand livre en partie double : triggers PostgreSQL qui interdisent UPDATE/DELETE et imposent des transactions équilibrées, clés d'idempotence, verrous de ligne. Rapprochements visibles sur le tableau de bord. |
+| §5 | Inscription (compte actif immédiat, sans vérification d'e-mail), sessions en base, limitation des tentatives de connexion, historique, « déconnecter toutes les sessions », suspension. Les codes à usage unique restent en place (dormants) pour l'assistance et une future réinitialisation de mot de passe. |
+| §6 | Grand livre en partie double : triggers SQLite qui interdisent UPDATE/DELETE sur les écritures, transactions et audit ; équilibre de chaque transaction vérifié par la couche d'écriture (somme = 0, au moins deux écritures) ; clés d'idempotence ; sérialisation des débits par verrou d'écriture de la base (`connection_limit=1`). Rapprochements visibles sur le tableau de bord. |
 | §7–8 | Investissement atomique (récapitulatif, acceptation des risques enregistrée avec la version des CG, reçu). Dépenses avec justificatifs, mises à jour publiées, vente, clôture (préparation puis validation par une autre personne), « Mes gains » avec le détail du calcul, réclamation qui passe le capital et le gain ou la perte en écritures distinctes. |
-| §12 | Back-office : opérations, dépenses, clôtures, comptes, crédit de dépôt justifié, grand livre, journal d'audit, paramètres, pays. |
-| §15–16 | Interface mobile d'abord en français, en-têtes de sécurité, validation serveur de toutes les opérations, mots de passe hachés (bcrypt). |
+| §9–11 | Dépôts par agents locaux avec preuve, frais, taux figé et historisé, validation financière au-delà d'un seuil, litiges, expiration. Espace agent `/agent`. |
+| §12 | Back-office : opérations, dépenses, clôtures, comptes, crédit de dépôt justifié, grand livre, journal d'audit, paramètres, pays, taux de change, agents. |
+| §15–16 | Interface mobile d'abord en français, en-têtes de sécurité, validation serveur de toutes les opérations, mots de passe hachés (bcrypt), photos réduites dans le navigateur et vérifiées côté serveur, stockage local sur disque. |
 
 ## Dépôts par agents locaux (CDC §9, §11)
 
@@ -87,28 +83,32 @@ Agents de démonstration : `agent.lome@interglobe.test` (Togo), `agent.cotonou@i
 
 ## Choix et limites à connaître
 
+- **SQLite** : adapté à un VPS unique ; toutes les écritures passent par une seule connexion sérialisée (`connection_limit=1`). Ne pas multiplier les instances applicatives sur la même base. Sauvegarde quotidienne automatique (`03-sauvegardes.sh`).
 - **Dépôts** : par agents locaux (ci-dessus). Le crédit manuel par un responsable financier reste disponible pour les cas exceptionnels.
 - **Retraits** par agents et **commissions** d'agents : pas encore réalisés.
-- **E-mail / SMS** : aucun fournisseur n'est branché. Les codes de vérification ne sont jamais affichés à l'écran : ils sont uniquement écrits dans la console du serveur (Vercel → déploiement → Runtime Logs, ligne `[verification]`). En attendant un fournisseur e-mail, valider un compte depuis `/admin/utilisateurs` (« Vérifier le compte manuellement »).
-- **Photos et justificatifs** : on saisit des URL ou des références. Le stockage objet privé avec liens temporaires (§16) reste à faire.
-- **Devise de référence** : XOF (FCFA), montants entiers en `BigInt`. La multi-devise et les taux (§16) relèvent de la phase 3.
+- **E-mail / SMS** : aucun fournisseur n'est branché. Les comptes sont actifs dès l'inscription ; en cas de besoin, valider ou suspendre un compte depuis `/admin/utilisateurs`.
+- **Photos et justificatifs** : stockage sur le disque du VPS (`PHOTOS_DIR`), servi par `/api/photos/` (public) et `/api/fichiers/` (privé). Le stockage objet avec liens temporaires (§16) reste à faire (mode Supabase conservé en option pour le développement).
+- **Devise de référence** : XOF (FCFA), montants entiers en `BigInt`. Les taux de conversion GHS etc. sont gérés dans `/admin` (historisés, jamais modifiés).
 - « Financement atteint » déclenché manuellement sous l'objectif : l'entreprise complète le montant manquant, et sa contribution E augmente d'autant (§2.1).
 - Annulation possible jusqu'à « Financement atteint » ; elle rembourse automatiquement chaque investisseur.
 
 ## Reste à faire
 
-- **Phase 3** : pays et devises avec taux, agents et moyens de paiement, demandes de dépôt et de retrait avec preuves et statuts (§9–11), espace agent, commissions, litiges.
-- Réinitialisation du mot de passe par code (modèle déjà prévu), KYC progressif, notifications par e-mail.
-- Stockage privé des documents, sauvegardes, supervision, environnement de staging.
-- Décisions du §22 encore à trancher par le commanditaire (règle de perte, frais, seuils, KYC, contrats).
+- Retraits par agents locaux et commissions (§11), notifications par e-mail.
+- Réinitialisation du mot de passe par code (modèle déjà prévu), KYC progressif.
+- Stockage privé des documents avec liens temporaires, supervision externe, environnement de staging.
+- Décisions du §22 encore à trancher par le commanditaire (frais, seuils, KYC, contrats).
 
 ## Structure
 
 ```
-prisma/            schéma, migrations (dont triggers d'immuabilité), seed, dumps SQL pour VPS (prisma/sql/)
-src/lib/domain/    règles pures : partage du bénéfice, états d'opération
-src/lib/ledger/    grand livre en partie double
-src/lib/services/  services métier (transactions SQL, audit, notifications)
-src/app/           pages et actions serveur (public, /espace, /admin)
-tests/             unitaires et intégration
+prisma/schema.prisma       schéma SQLite (énumérations portées en unions TS dans src/lib/domain/enums.ts)
+prisma/sqlite/triggers.ts  triggers d'immuabilité du grand livre et de l'audit
+prisma/sql/sqlite/         structure SQL complète (contraintes CHECK métier incluses)
+vps/                       scripts de déploiement (application, base, sauvegardes, tests, nettoyage)
+src/lib/domain/            règles pures : partage du bénéfice, états d'opération, enums, photos
+src/lib/ledger/            grand livre en partie double
+src/lib/services/          services métier (transactions SQL, audit, notifications)
+src/app/                   pages et actions serveur (public, /espace, /agent, /admin)
+tests/                     unitaires et intégration (SQLite)
 ```

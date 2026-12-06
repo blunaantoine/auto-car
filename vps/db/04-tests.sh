@@ -1,53 +1,63 @@
 #!/usr/bin/env bash
-# ─── INTERGLOBE · Étape 4 : tests de connexion — À EXÉCUTER DEPUIS VOTRE POSTE ───
+# ─── INTERGLOBE · Étape 4 : vérifications de bon fonctionnement (SQLite, tout local) ───
 #
-# Simule exactement ce que fera Vercel : connexion TLS distante + CRUD complet.
-# Ne l'exécutez PAS sur le VPS lui-même (il faut tester depuis l'extérieur).
-# Prérequis : psql installé sur votre poste (ou depuis n'importe quelle machine
-# extérieure disposant du client PostgreSQL).
-#
-# Exécution :
-#   DB_HOST='db.ton-domaine.fr' DB_PASS_APP='mot-de-passe-app' bash 04-tests.sh
+# Exécution (root sur le VPS) :  bash 04-tests.sh [domaine]
+#   bash 04-tests.sh                    # vérifications locales + HTTPS interglobe.duckdns.org
+#   bash 04-tests.sh mon-domaine.duckdns.org
 set -uo pipefail
 
-DB_HOST="${DB_HOST:?DB_HOST='db.ton-domaine.fr' bash 04-tests.sh}"
-DB_NAME="${DB_NAME:-interglobe}"
-DB_APP="${DB_APP:-interglobe_app}"
-DB_PASS_APP="${DB_PASS_APP:?DB_PASS_APP='...' requis}"
-URL="postgresql://${DB_APP}:${DB_PASS_APP}@${DB_HOST}:6432/${DB_NAME}?sslmode=verify-full"
+DOMAIN="${1:-interglobe.duckdns.org}"
+APP_ENV="${APP_ENV:-/opt/interglobe/app/.env}"
+APP_DIR="${APP_DIR:-/opt/interglobe/app}"
+DB_DEFAULT="/var/local/interglobe/data/interglobe.db"
+DB_FILE="${DB_FILE:-$(grep -oP 'DATABASE_URL="file:\K[^?"]+' "$APP_ENV" 2>/dev/null || echo "$DB_DEFAULT")}"
+PORT="${PORT:-3011}"
 
-echo "== 1. Connexion distante chiffrée (certificat TLS + nom d'hôte vérifiés) =="
-if psql "$URL" -Atc "SELECT version();" 2>&1 | head -1; then
-  echo "   → PASS"
+command -v sqlite3 >/dev/null 2>&1 || apt-get install -y -qq sqlite3 >/dev/null
+[ -f "$DB_FILE" ] || { echo "✗ Base SQLite introuvable : $DB_FILE"; exit 1; }
+
+fail=0
+ok()   { echo "   → PASS : $1"; }
+bad()  { echo "   → FAIL : $1"; fail=1; }
+
+echo "== 1. Application locale (127.0.0.1:${PORT}) =="
+code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/" || true)
+[ "$code" = "200" ] && ok "accueil HTTP 200" || bad "accueil HTTP ${code:-?}"
+
+echo "== 2. Sonde de santé de la base (token du .env) =="
+token=$(grep -oP 'DB_HEALTH_TOKEN="\K[^"]+' "$APP_ENV" 2>/dev/null || true)
+if [ -n "$token" ]; then
+  probe=$(curl -s "http://127.0.0.1:${PORT}/api/sante-db?token=${token}")
+  echo "$probe" | grep -q '"ok":true' && ok "sonde : $probe" || bad "sonde : $probe"
 else
-  echo "   → FAIL : vérifiez le DNS, le port 6432 ouvert et le mot de passe."
-  exit 1
+  echo "   → (DB_HEALTH_TOKEN absent du .env : sonde désactivée, passez à l'étape suivante)"
 fi
 
-echo "== 2. Lecture des données =="
-psql "$URL" -Atc 'SELECT count(*) AS utilisateurs FROM "User";' \
-  && echo "   → PASS" || echo "   → FAIL"
+echo "== 3. Intégrité de la base SQLite =="
+integrity=$(sqlite3 "$DB_FILE" "PRAGMA integrity_check;" 2>&1)
+[ "$integrity" = "ok" ] && ok "integrity_check = ok" || bad "integrity_check = $integrity"
 
-echo "== 3. Écriture / modification / suppression (transaction annulée : aucune donnée modifiée) =="
-psql "$URL" -v ON_ERROR_STOP=1 <<'SQL' \
-  && echo "   → PASS" || echo "   → FAIL"
-BEGIN;
-CREATE TEMP TABLE test_vercel (id serial, valeur text);
-INSERT INTO test_vercel (valeur) VALUES ('essai');
-UPDATE test_vercel SET valeur = 'modifie' WHERE id = 1;
-DELETE FROM test_vercel WHERE id = 1;
-ROLLBACK;
-SQL
+echo "== 4. Immuabilité du grand livre (triggers) =="
+n=$(sqlite3 "$DB_FILE" "SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name LIKE '%_immutable%';")
+[ "$n" -ge 8 ] && ok "$n triggers d'immuabilité présents" || bad "seulement $n triggers d'immuabilité"
+try=$(sqlite3 "$DB_FILE" "UPDATE \"LedgerEntry\" SET \"amount\" = 999 WHERE \"id\" = (SELECT \"id\" FROM \"LedgerEntry\" LIMIT 1);" 2>&1 && echo "PASSED" || echo "REFUSED")
+[ "$try" = "REFUSED" ] && ok "UPDATE du grand livre refusé par la base" || bad "UPDATE du grand livre passé !"
 
-echo "== 4. Structure (DDL) refusée au rôle applicatif — comportement attendu : ERREUR =="
-if psql "$URL" -Atc "CREATE TABLE essai_ddl_interdit (id int);" 2>&1 | grep -qi "permission denied\|must be owner"; then
-  echo "   → PASS (le rôle limité ne peut pas altérer la structure)"
-else
-  echo "   → ATTENTION : le DDL est passé ! Vérifiez les permissions (étape 1)."
-fi
+echo "== 5. Cohérence comptable =="
+sum=$(sqlite3 "$DB_FILE" 'SELECT COALESCE(SUM("amount"), 0) FROM "LedgerEntry";')
+[ "$sum" = "0" ] && ok "somme des écritures = 0 (grand livre équilibré)" || bad "grand livre déséquilibré : somme = $sum"
 
-echo "== 5. Sonde applicative Vercel (après déploiement de l'application) =="
-echo "   curl 'https://VOTRE-APP.vercel.app/api/sante-db?token=VALEUR-DE-DB_HEALTH_TOKEN'"
-echo "   Réponse attendue : {\"ok\":true,\"latenceMs\":...,\"postgresql\":\"PostgreSQL 16…\"}"
-echo ""
-echo "Rapport : recopiez ces résultats dans ARCHITECTURE-VERCEL-VPS.md §10 (rapport de tests)."
+echo "== 6. Données de référence =="
+pays=$(sqlite3 "$DB_FILE" 'SELECT count(*) FROM "Country";')
+[ "$pays" -ge 8 ] && ok "$pays pays chargés" || bad "seulement $pays pays"
+
+echo "== 7. pm2 (application + démarrage automatique) =="
+pm2 list 2>/dev/null | grep -q interglobe && ok "processus pm2 « interglobe » en marche" || bad "processus pm2 absent"
+systemctl is-enabled "pm2-interglobe" >/dev/null 2>&1 && ok "service pm2-interglobe activé au boot" || echo "   → (service pm2-interglobe pas encore activé : relancez 05-application.sh)"
+
+echo "== 8. HTTPS public (https://${DOMAIN}) =="
+code=$(curl -s -o /dev/null -w '%{http_code}' "https://${DOMAIN}/" || true)
+[ "$code" = "200" ] && ok "accueil public HTTP 200" || bad "accueil public HTTP ${code:-?} (vérifiez le vhost et le certificat)"
+
+echo
+[ "$fail" = 0 ] && echo "✓ Toutes les vérifications sont passées." || { echo "✗ Des vérifications ont échoué — voir ci-dessus."; exit 1; }
