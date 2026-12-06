@@ -21,6 +21,8 @@ import { requirePermission, type Actor } from "./types";
 
 const MAX_OPEN_REQUESTS = 5;
 const ACTIVE_STATUSES = ["AWAITING_AGENT", "CONFIRMED_BY_AGENT", "CREDITED", "DISPUTED"] as const;
+const REJECTABLE_STATUSES = ["AWAITING_AGENT", "CONFIRMED_BY_AGENT", "DISPUTED"];
+const DISPUTABLE_STATUSES = ["AWAITING_AGENT", "CONFIRMED_BY_AGENT"];
 
 const local = (amount: bigint, currency: string) => formatMoney(amount, currency === "XOF" || currency === "XAF" ? "FCFA" : currency);
 
@@ -203,7 +205,7 @@ export async function financeRejectDeposit(actor: Actor, depositId: string, reas
   if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
   await inTransaction(async (tx) => {
     const d = await lockDeposit(tx, depositId);
-    if (!await ["AWAITING_AGENT", "CONFIRMED_BY_AGENT", "DISPUTED"].includes(d.status))
+    if (!REJECTABLE_STATUSES.includes(d.status))
       throw new DomainError("ALREADY_PROCESSED", "Cette demande ne peut plus être rejetée.");
     await tx.depositRequest.update({ where: { id: d.id }, data: { status: "REJECTED", rejectReason: reason.trim() } });
     await audit(tx, actor, { action: "deposit.finance_reject", entityType: "DepositRequest", entityId: d.id, reason });
@@ -217,7 +219,7 @@ export async function disputeDeposit(actor: Actor, depositId: string, reason: st
   if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
   await inTransaction(async (tx) => {
     const d = await lockDeposit(tx, depositId);
-    if (!await ["AWAITING_AGENT", "CONFIRMED_BY_AGENT"].includes(d.status)) throw new DomainError("ALREADY_PROCESSED", "Cette demande ne peut plus être mise en litige.");
+    if (!DISPUTABLE_STATUSES.includes(d.status)) throw new DomainError("ALREADY_PROCESSED", "Cette demande ne peut plus être mise en litige.");
     await tx.depositRequest.update({ where: { id: d.id }, data: { status: "DISPUTED", reviewNote: reason.trim() } });
     await audit(tx, actor, { action: "deposit.dispute", entityType: "DepositRequest", entityId: d.id, reason });
     await notify(tx, d.userId, "Dépôt en litige", `${d.reference} est en cours de vérification par notre équipe.`, "/espace/depot");
