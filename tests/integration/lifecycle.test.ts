@@ -38,8 +38,8 @@ beforeEach(async () => {
   superAdmin = await makeUser("SUPER_ADMIN");
 });
 
-async function sellAndClose(opId: string, salePrice: bigint, costs: bigint\u005b\u005d) {
-  for (const s of \u005b"ACQUISITION", "REPAIR", "READY_FOR_SALE", "ON_SALE"\u005d as const) await transitionOperation(admin, opId, s);
+async function sellAndClose(opId: string, salePrice: bigint, costs: bigint[]) {
+  for (const s of ["ACQUISITION", "REPAIR", "READY_FOR_SALE", "ON_SALE"] as const) await transitionOperation(admin, opId, s);
   for (const amount of costs) {
     const e = await addExpense(admin, opId, { category: "PARTS", label: "Coût", amount, incurredAt: new Date() });
     await reviewExpense(finance, e.id, "APPROVED");
@@ -93,7 +93,7 @@ describe("portefeuille et dépôts", () => {
         type: "ADJUSTMENT",
         description: "fraude",
         idempotencyKey: "fraude-1",
-        entries: \u005b{ accountId: w.id, amount: 1_000_000n }, { accountId: w.id, amount: 500n }\u005d,
+        entries: [{ accountId: w.id, amount: 1_000_000n }, { accountId: w.id, amount: 500n }],
       }),
     ).rejects.toThrow(/déséquilibrée/);
     expect(await walletBalance(inv.id)).toBe(0n);
@@ -129,7 +129,7 @@ describe("investissement", () => {
     await fund(finance, inv.id, 20_000n);
     const k = key();
     const input = { userId: inv.id, operationId: op.id, amount: 5_000n, idempotencyKey: k, riskAccepted: true, termsVersion: "t" };
-    const \u005ba, b\u005d = await Promise.all(\u005binvest(input), invest(input)\u005d);
+    const [a, b] = await Promise.all([invest(input), invest(input)]);
     expect(a.investment.id).toBe(b.investment.id);
     expect(await walletBalance(inv.id)).toBe(15_000n);
     expect(await prisma.investment.count()).toBe(1);
@@ -148,7 +148,7 @@ describe("investissement", () => {
 
   it("l'objectif atteint passe l'opération en « Financement atteint » sans dépassement", async () => {
     const op = await openOperation(admin, { acquisitionBudget: 110_000n, companyContribution: 100_000n, investorTarget: 10_000n });
-    const users = await Promise.all(\u005bmakeUser(), makeUser(), makeUser()\u005d);
+    const users = await Promise.all([makeUser(), makeUser(), makeUser()]);
     for (const u of users) await fund(finance, u.id, 10_000n);
     const results = await Promise.allSettled(
       users.map((u) => invest({ userId: u.id, operationId: op.id, amount: 5_000n, idempotencyKey: key(), riskAccepted: true, termsVersion: "t" })),
@@ -187,7 +187,7 @@ describe("vente, clôture et réclamation", () => {
   it("exemple du CDC de bout en bout : 600 000 de bénéfice net", async () => {
     const { op, a, b } = await scenario();
     // vente 2 100 000 ; coûts 1 200 000 + 300 000 = 1 500 000 → B = 600 000
-    await sellAndClose(op.id, 2_100_000n, \u005b1_200_000n, 300_000n\u005d);
+    await sellAndClose(op.id, 2_100_000n, [1_200_000n, 300_000n]);
 
     const closure = await prisma.operationClosure.findUniqueOrThrow({ where: { operationId: op.id } });
     expect(closure.netResult).toBe(600_000n);
@@ -204,7 +204,7 @@ describe("vente, clôture et réclamation", () => {
     expect(sb.claimable).toBe(360_000n);
 
     // réclamations répétées et concurrentes : un seul crédit
-    await Promise.all(\u005bclaimSettlement(a.id, sa.id), claimSettlement(a.id, sa.id), claimSettlement(a.id, sa.id)\u005d);
+    await Promise.all([claimSettlement(a.id, sa.id), claimSettlement(a.id, sa.id), claimSettlement(a.id, sa.id)]);
     await claimSettlement(a.id, sa.id);
     expect(await walletBalance(a.id)).toBe(540_000n);
     await claimSettlement(b.id, sb.id);
@@ -224,14 +224,14 @@ describe("vente, clôture et réclamation", () => {
 
   it("un investisseur ne peut pas réclamer le règlement d'un autre", async () => {
     const { op, a, b } = await scenario();
-    await sellAndClose(op.id, 2_100_000n, \u005b1_500_000n\u005d);
+    await sellAndClose(op.id, 2_100_000n, [1_500_000n]);
     const sa = await prisma.investorSettlement.findFirstOrThrow({ where: { userId: a.id } });
     expect(await code(claimSettlement(b.id, sa.id))).toBe("NOT_FOUND");
   });
 
   it("double approbation : la clôture est validée par une autre personne", async () => {
     const { op } = await scenario();
-    for (const s of \u005b"ACQUISITION", "READY_FOR_SALE", "ON_SALE"\u005d as const) await transitionOperation(admin, op.id, s);
+    for (const s of ["ACQUISITION", "READY_FOR_SALE", "ON_SALE"] as const) await transitionOperation(admin, op.id, s);
     const e = await addExpense(admin, op.id, { category: "ACQUISITION", label: "Achat", amount: 1_400_000n, incurredAt: new Date() });
     expect(await code(reviewExpense(admin, e.id, "APPROVED"))).toBe("FORBIDDEN");
     await reviewExpense(finance, e.id, "APPROVED");
@@ -251,7 +251,7 @@ describe("vente, clôture et réclamation", () => {
 
   it("dépenses en attente ou absentes : clôture refusée", async () => {
     const { op } = await scenario();
-    for (const s of \u005b"ACQUISITION", "READY_FOR_SALE", "ON_SALE"\u005d as const) await transitionOperation(admin, op.id, s);
+    for (const s of ["ACQUISITION", "READY_FOR_SALE", "ON_SALE"] as const) await transitionOperation(admin, op.id, s);
     await declareSale(admin, op.id, 1_800_000n, new Date());
     expect(await code(prepareClosure(finance, op.id))).toBe("NO_COSTS");
   });
@@ -261,7 +261,7 @@ describe("vente, clôture et réclamation", () => {
     // Prix d'achat enregistré via le formulaire « Acquisition », pendant la phase d'acquisition…
     await transitionOperation(admin, op.id, "ACQUISITION");
     await recordAcquisition(admin, op.id, 1_400_000n, new Date());
-    for (const s of \u005b"REPAIR", "READY_FOR_SALE", "ON_SALE"\u005d as const) await transitionOperation(admin, op.id, s);
+    for (const s of ["REPAIR", "READY_FOR_SALE", "ON_SALE"] as const) await transitionOperation(admin, op.id, s);
     // … mais seulement les réparations sont approuvées : le résultat serait gonflé → bloqué.
     const e = await addExpense(admin, op.id, { category: "PARTS", label: "Pièces", amount: 100_000n, incurredAt: new Date() });
     await reviewExpense(finance, e.id, "APPROVED");
@@ -277,7 +277,7 @@ describe("vente, clôture et réclamation", () => {
 
   it("une perte supérieure au financement total est bloquée (erreur de saisie probable)", async () => {
     const { op } = await scenario();
-    for (const s of \u005b"ACQUISITION", "READY_FOR_SALE", "ON_SALE"\u005d as const) await transitionOperation(admin, op.id, s);
+    for (const s of ["ACQUISITION", "READY_FOR_SALE", "ON_SALE"] as const) await transitionOperation(admin, op.id, s);
     const e = await addExpense(admin, op.id, { category: "ACQUISITION", label: "Achat", amount: 3_000_000n, incurredAt: new Date() });
     await reviewExpense(finance, e.id, "APPROVED");
     await declareSale(admin, op.id, 100_000n, new Date()); // perte 2 900 000 > E + P (1 500 000)
@@ -286,7 +286,7 @@ describe("vente, clôture et réclamation", () => {
 
   it("perte : clôture bloquée tant que la règle n'est pas approuvée, puis appliquée", async () => {
     const { op, a } = await scenario();
-    for (const s of \u005b"ACQUISITION", "READY_FOR_SALE", "ON_SALE"\u005d as const) await transitionOperation(admin, op.id, s);
+    for (const s of ["ACQUISITION", "READY_FOR_SALE", "ON_SALE"] as const) await transitionOperation(admin, op.id, s);
     const e = await addExpense(admin, op.id, { category: "ACQUISITION", label: "Achat", amount: 1_500_000n, incurredAt: new Date() });
     await reviewExpense(finance, e.id, "APPROVED");
     await declareSale(admin, op.id, 1_200_000n, new Date()); // B = −300 000
@@ -305,7 +305,7 @@ describe("vente, clôture et réclamation", () => {
 
   it("une modification après préparation impose un recalcul", async () => {
     const { op } = await scenario();
-    for (const s of \u005b"ACQUISITION", "READY_FOR_SALE", "ON_SALE"\u005d as const) await transitionOperation(admin, op.id, s);
+    for (const s of ["ACQUISITION", "READY_FOR_SALE", "ON_SALE"] as const) await transitionOperation(admin, op.id, s);
     const e = await addExpense(admin, op.id, { category: "ACQUISITION", label: "Achat", amount: 1_000_000n, incurredAt: new Date() });
     await reviewExpense(finance, e.id, "APPROVED");
     await declareSale(admin, op.id, 1_800_000n, new Date());
@@ -316,7 +316,7 @@ describe("vente, clôture et réclamation", () => {
 
   it("une opération clôturée est figée", async () => {
     const { op } = await scenario();
-    await sellAndClose(op.id, 2_100_000n, \u005b1_500_000n\u005d);
+    await sellAndClose(op.id, 2_100_000n, [1_500_000n]);
     expect(await code(addExpense(admin, op.id, { category: "OTHER", label: "x", amount: 1_000n, incurredAt: new Date() }))).toBe("LOCKED");
     expect(await code(transitionOperation(admin, op.id, "SUSPENDED", "x"))).toBe("INVALID_TRANSITION");
     expect(await code(prepareClosure(finance, op.id))).toBe("INVALID_STATE");
@@ -324,9 +324,9 @@ describe("vente, clôture et réclamation", () => {
 
   it("chaque action sensible est journalisée", async () => {
     const { op } = await scenario();
-    await sellAndClose(op.id, 2_100_000n, \u005b1_500_000n\u005d);
+    await sellAndClose(op.id, 2_100_000n, [1_500_000n]);
     const actions = (await prisma.auditLog.findMany({ select: { action: true } })).map((a) => a.action);
-    for (const a of \u005b"wallet.deposit.credit", "investment.create", "expense.approved", "operation.sale", "closure.prepare", "closure.validate"\u005d)
+    for (const a of ["wallet.deposit.credit", "investment.create", "expense.approved", "operation.sale", "closure.prepare", "closure.validate"])
       expect(actions).toContain(a);
   });
 });
@@ -342,8 +342,8 @@ describe("rapprochements", () => {
     const b = await makeUser();
     await fund(finance, b.id, 10_000n);
     await invest({ userId: b.id, operationId: open2.id, amount: 7_500n, idempotencyKey: key(), riskAccepted: true, termsVersion: "t" });
-    await sellAndClose(op.id, 2_100_000n, \u005b1_500_000n\u005d);
+    await sellAndClose(op.id, 2_100_000n, [1_500_000n]);
     const checks = await runReconciliation();
-    expect(checks.filter((c) => !c.ok)).toEqual(\u005b\u005d);
+    expect(checks.filter((c) => !c.ok)).toEqual([]);
   });
 });
