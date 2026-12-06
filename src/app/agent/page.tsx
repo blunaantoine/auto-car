@@ -120,7 +120,7 @@ export default async function AgentHome({ searchParams }: { searchParams: Promis
             <p className="mt-3 text-xs text-muted">Pour modifier vos coordonnées, contactez l&apos;administration.</p>
           </Section>
           <Section title="Profil">
-            <KeyValue items={["Horaires", agent.hours ?? "—"], ["Statut", AGENT_STATUS_LABELS[agent.status as keyof typeof AGENT_STATUS_LABELS]], ["Dépôts", agent.canDeposit ? "Autorisés" : "Non"]} />
+            <KeyValue items={[["Horaires", agent.hours ?? "—"], ["Statut", AGENT_STATUS_LABELS[agent.status as keyof typeof AGENT_STATUS_LABELS]], ["Dépôts", agent.canDeposit ? "Autorisés" : "Non"]]} />
           </Section>
         </aside>
       </div>

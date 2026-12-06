@@ -92,7 +92,7 @@ export async function submitDeposit(input: SubmitDepositInput) {
       },
     });
     await audit(tx, { id: user.id, role: user.role as Role }, { action: "deposit.submit", entityType: "DepositRequest", entityId: d.id, after: { reference: d.reference, amountLocal: d.amountLocal, currency: d.currency, payerReference } });
-    await notify(tx, method.agent.userId, "Nouveau dépôt à vérifier", `${local(d.amountLocal, d.currency)} via ${d.provider}, réf. ${payerReference} (${d.reference}).", "/agent");
+    await notify(tx, method.agent.userId, "Nouveau dépôt à vérifier", `${local(d.amountLocal, d.currency)} via ${d.provider}, réf. ${payerReference} (${d.reference}).`, "/agent");
     await notify(tx, user.id, "Dépôt déclaré", "Votre dépôt " + d.reference + " est en attente de vérification par l'agent. Il n'est pas encore investissable.", "/espace/depot");
     return d;
   });
@@ -138,7 +138,7 @@ async function credit(tx: Tx, d: DepositRequest & { agent: { displayName: string
     where: { id: d.id },
     data: { status: "CREDITED", creditedAt: new Date(), creditedById: actor.id, ledgerTransactionId: transaction.id },
   });
-  await notify(tx, d.userId, "Dépôt crédité", `${formatMoney(d.amountCredited)} ont été crédités sur votre portefeuille (${d.reference}).", "/espace");
+  await notify(tx, d.userId, "Dépôt crédité", `${formatMoney(d.amountCredited)} ont été crédités sur votre portefeuille (${d.reference}).`, "/espace");
   return transaction;
 }
 
@@ -162,7 +162,7 @@ export async function agentConfirmDeposit(actor: Actor, depositId: string, agent
       await credit(tx, { ...d, status: "CONFIRMED_BY_AGENT" }, actor);
       return "CREDITED" as const;
     }
-    const financeUsers = await tx.user.findMany({ where: { role: { in: ["FINANCE", "SUPER_ADMIN"] }, status: "ACTIVE" }, select: { id: true } });
+    const financeUsers = await tx.user.findMany({ where: { role: { in: ["FINANCE", "SUPER_ADMIN"], status: "ACTIVE" }, select: { id: true } } });
     for (const f of financeUsers)
       await notify(tx, f.id, "Dépôt à valider", `${d.reference} : ${formatMoney(d.amountCredited)} confirmé par ${d.agent.displayName}, au-delà du seuil.`, "/admin/depots");
     return "CONFIRMED_BY_AGENT" as const;
