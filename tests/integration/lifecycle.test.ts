@@ -7,6 +7,7 @@ import {
   addExpense,
   cancelOperation,
   declareSale,
+  recordAcquisition,
   reviewExpense,
   transitionOperation,
 } from "@/lib/services/operations";
@@ -253,6 +254,33 @@ describe("vente, clôture et réclamation", () => {
     for (const s of ["ACQUISITION", "READY_FOR_SALE", "ON_SALE"] as const) await transitionOperation(admin, op.id, s);
     await declareSale(admin, op.id, 1_800_000n, new Date());
     expect(await code(prepareClosure(finance, op.id))).toBe("NO_COSTS");
+  });
+
+  it("le prix d'achat réel saisi doit figurer parmi les dépenses approuvées", async () => {
+    const { op } = await scenario();
+    for (const s of ["ACQUISITION", "REPAIR", "READY_FOR_SALE", "ON_SALE"] as const) await transitionOperation(admin, op.id, s);
+    // Prix d'achat enregistré via le formulaire « Acquisition »…
+    await recordAcquisition(admin, op.id, 1_400_000n, new Date());
+    // … mais seulement les réparations sont approuvées : le résultat serait gonflé → bloqué.
+    const e = await addExpense(admin, op.id, { category: "PARTS", label: "Pièces", amount: 100_000n, incurredAt: new Date() });
+    await reviewExpense(finance, e.id, "APPROVED");
+    await declareSale(admin, op.id, 1_800_000n, new Date());
+    expect(await code(prepareClosure(finance, op.id))).toBe("ACQUISITION_NOT_IN_COSTS");
+    // L'achat est enregistré comme dépense approuvée → la clôture passe (B = 300 000).
+    const e2 = await addExpense(admin, op.id, { category: "ACQUISITION", label: "Achat", amount: 1_400_000n, incurredAt: new Date() });
+    await reviewExpense(finance, e2.id, "APPROVED");
+    await prepareClosure(finance, op.id);
+    const closure = await prisma.operationClosure.findUniqueOrThrow({ where: { operationId: op.id } });
+    expect(closure.netResult).toBe(300_000n);
+  });
+
+  it("une perte supérieure au financement total est bloquée (erreur de saisie probable)", async () => {
+    const { op } = await scenario();
+    for (const s of ["ACQUISITION", "READY_FOR_SALE", "ON_SALE"] as const) await transitionOperation(admin, op.id, s);
+    const e = await addExpense(admin, op.id, { category: "ACQUISITION", label: "Achat", amount: 3_000_000n, incurredAt: new Date() });
+    await reviewExpense(finance, e.id, "APPROVED");
+    await declareSale(admin, op.id, 100_000n, new Date()); // perte 2 900 000 > E + P (1 500 000)
+    expect(await code(prepareClosure(finance, op.id))).toBe("LOSS_EXCEEDS_FINANCING");
   });
 
   it("perte : clôture bloquée tant que la règle n'est pas approuvée, puis appliquée", async () => {

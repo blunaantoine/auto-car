@@ -289,7 +289,7 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
                           <input type="hidden" name="operationId" value={op.id} />
                         </ActionForm>
                       ) : (
-                        <Notice>La validation doit être faite par un autre responsable financier que la personne qui a préparé la clôture.</Notice>
+                        <Notice>La validation doit être faite par une autre personne que celle qui a préparé la clôture.</Notice>
                       )}
                       {can(actor.role, "closure.prepare") && (
                         <>
@@ -305,7 +305,11 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
                 </div>
               ) : preview ? (
                 <div className="space-y-4">
-                  <p className="text-sm text-muted">Aperçu calculé à partir des dépenses approuvées. Rien n&apos;est enregistré tant que la clôture n&apos;est pas préparée.</p>
+                  <p className="text-sm text-muted">
+                    Aperçu calculé à partir des dépenses approuvées. Rien n&apos;est enregistré tant que la clôture n&apos;est pas préparée.
+                    Le prix d&apos;achat réel doit figurer parmi les dépenses approuvées (catégorie « Acquisition ») : sans lui, le résultat net —
+                    et donc les gains des particuliers — serait surévalué.
+                  </p>
                   <KeyValue items={[
                     ["Recettes", formatMoney(preview.op.salePrice!)],
                     ["Coûts approuvés", formatMoney(preview.totalCosts)],
@@ -366,6 +370,7 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
                 <input type="hidden" name="operationId" value={op.id} />
                 <Field label="Prix d'achat réel (FCFA)" name="price" inputMode="numeric" defaultValue={op.acquisitionPrice?.toString()} required />
                 <Field label="Date d'acquisition" name="date" type="date" defaultValue={today()} required />
+                <p className="text-xs text-muted">Ce prix ne compte dans le résultat qu&apos;une fois saisi comme dépense (catégorie « Acquisition ») et approuvé par une autre personne.</p>
               </ActionForm>
             </Section>
           )}

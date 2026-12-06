@@ -35,6 +35,28 @@ async function computeClosure(tx: Tx, operationId: string) {
   if (totalCosts === 0n)
     throw new DomainError("NO_COSTS", "Aucune dépense approuvée : le résultat ne peut pas être « prix de vente » seul (§2.4).");
   const netResult = op.salePrice - totalCosts;
+
+  // Garde-fou 1 : le prix d'achat réel saisi dans « Acquisition » doit figurer parmi
+  // les dépenses approuvées (catégorie « Acquisition »), sinon le résultat net — et
+  // donc les gains des particuliers — serait surévalué.
+  const acquisitionApproved = op.expenses
+    .filter((e) => e.status === "APPROVED" && e.category === "ACQUISITION")
+    .reduce((a, e) => a + e.amount, 0n);
+  if (op.acquisitionPrice !== null && op.acquisitionPrice > 0n && acquisitionApproved === 0n)
+    throw new DomainError(
+      "ACQUISITION_NOT_IN_COSTS",
+      `Le prix d'achat réel (${formatMoney(op.acquisitionPrice)}) ne figure dans aucune dépense approuvée : ajoutez-le en catégorie « Acquisition » avec son justificatif avant de clôturer, sinon les gains seraient surévalués.`,
+    );
+
+  // Garde-fou 2 : une perte ne peut pas dépasser le financement total (E + P) ;
+  // au-delà, la règle de partage ne définit plus qui absorbe le résidu (§2.5).
+  const totalFinancing = op.companyContribution + op.investments.reduce((a, i) => a + i.amount, 0n);
+  if (netResult < -totalFinancing)
+    throw new DomainError(
+      "LOSS_EXCEEDS_FINANCING",
+      `La perte calculée (${formatMoney(-netResult)}) dépasse le financement total de l'opération (${formatMoney(totalFinancing)}) : vérifiez le prix de vente et les dépenses, il s'agit probablement d'une erreur de saisie.`,
+    );
+
   const lossRule = await getLossRule(tx);
   try {
     const distribution = computeDistribution({
