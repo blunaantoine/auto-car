@@ -1,4 +1,5 @@
-// Inscription, vérification, connexion et sessions — CDC §5.
+// Inscription, connexion et sessions — CDC §5.
+// La vérification d'adresse e-mail a été retirée : les comptes sont actifs dès l'inscription.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { VerificationPurpose } from "../domain/enums";
@@ -56,13 +57,15 @@ export async function register(input: RegisterInput) {
         passwordHash,
         countryCode: country.code,
         city: input.city?.trim() || null,
+        // Compte actif dès l'inscription (plus de vérification par e-mail).
+        status: "ACTIVE",
+        emailVerifiedAt: new Date(),
       },
     });
     await getUserWallet(tx, u.id);
     await audit(tx, { id: u.id, role: u.role as Role }, { action: "user.register", entityType: "User", entityId: u.id, after: { email, country: country.code } });
     return u;
   });
-  await issueCode(user.id, "EMAIL");
   return { user };
 }
 
@@ -153,7 +156,6 @@ export async function setUserStatus(
     const u = await tx.user.findUnique({ where: { id: userId } });
     if (!u) throw new DomainError("NOT_FOUND", "Utilisateur introuvable.");
     assertCanManage(actor, u.role as Role);
-    if (status === "ACTIVE" && !u.emailVerifiedAt) throw new DomainError("NOT_VERIFIED", "Le compte n'a pas vérifié son adresse e-mail.");
     await tx.user.update({ where: { id: userId }, data: { status, suspendedReason: status === "SUSPENDED" ? reason : null } });
     if (status === "SUSPENDED") await tx.session.deleteMany({ where: { userId } });
     await audit(tx, actor, { action: `user.${status.toLowerCase()}`, entityType: "User", entityId: userId, before: { status: u.status }, after: { status }, reason });

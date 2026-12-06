@@ -25,7 +25,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader title={`Bonjour ${user.firstName}`} actions={<Link href="/vehicules" className="btn-accent">Investir</Link>} />
-      {bienvenue && <div className="mb-6"><Notice tone="success">Votre compte est vérifié. Alimentez votre portefeuille pour commencer à investir.</Notice></div>}
+      {bienvenue && <div className="mb-6"><Notice tone="success">Bienvenue sur INTERGLOBE. Alimentez votre portefeuille pour commencer à investir.</Notice></div>}
 
       <div className="rounded-2xl bg-linear-to-br from-ink-deep via-ink to-ink-soft p-5 text-white shadow-lift sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">

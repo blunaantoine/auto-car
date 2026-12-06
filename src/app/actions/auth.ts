@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { runAction, type ActionState } from "@/lib/actions";
 import { clearSessionCookie, getSessionToken, requestMeta, requireUser, setSessionCookie } from "@/lib/auth/session";
-import { changeOwnPassword, issueCode, login, logout, logoutAll, register, verifyEmail } from "@/lib/services/auth";
+import { changeOwnPassword, login, logout, logoutAll, register } from "@/lib/services/auth";
 import { DomainError } from "@/lib/errors";
 import { formObject } from "@/lib/validation";
 
@@ -28,7 +28,7 @@ export async function registerAction(_: ActionState, fd: FormData): Promise<Acti
     await setSessionCookie(token);
     done = true;
   });
-  if (done) redirect("/verification");
+  if (done) redirect("/espace?bienvenue=1");
   return res;
 }
 
@@ -38,29 +38,10 @@ export async function loginAction(_: ActionState, fd: FormData): Promise<ActionS
     const { user, token } = await login(String(fd.get("email") ?? ""), String(fd.get("password") ?? ""), await requestMeta());
     await setSessionCookie(token);
     const next = String(fd.get("next") ?? "");
-    target = !user.emailVerifiedAt ? "/verification" : next.startsWith("/") && !next.startsWith("//") ? next : user.role === "INVESTOR" ? "/espace" : user.role === "AGENT" ? "/agent" : "/admin";
+    target = next.startsWith("/") && !next.startsWith("//") ? next : user.role === "INVESTOR" ? "/espace" : user.role === "AGENT" ? "/agent" : "/admin";
   });
   if (target) redirect(target);
   return res;
-}
-
-export async function verifyAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  let done = false;
-  const res = await runAction(async () => {
-    const user = await requireUser();
-    await verifyEmail(user.id, String(fd.get("code") ?? ""));
-    done = true;
-  });
-  if (done) redirect("/espace?bienvenue=1");
-  return res;
-}
-
-export async function resendCodeAction(_: ActionState): Promise<ActionState> {
-  return runAction(async () => {
-    const user = await requireUser();
-    await issueCode(user.id, "EMAIL");
-    return "Un nouveau code a été envoyé.";
-  });
 }
 
 export async function logoutAction() {

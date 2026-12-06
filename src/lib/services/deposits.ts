@@ -56,8 +56,8 @@ export async function submitDeposit(input: SubmitDepositInput) {
   const payerReference = input.payerReference.trim().toUpperCase();
   if (payerReference.length < 4) throw new DomainError("REFERENCE_REQUIRED", "Indiquez la référence de transaction donnée par l'opérateur.");
   const user = await prisma.user.findUnique({ where: { id: input.userId } });
-  if (!user || user.status !== "ACTIVE" || !user.emailVerifiedAt)
-    throw new DomainError("ACCOUNT_NOT_AUTHORIZED", "Votre compte doit être vérifié et actif.");
+  if (!user || user.status !== "ACTIVE")
+    throw new DomainError("ACCOUNT_NOT_AUTHORIZED", "Votre compte doit être actif.");
   const { method, quote, rateSource } = await quoteForMethod(input.methodId, input.amountLocal);
   const proofPath = input.proof?.length ? await uploadPrivateImage(PROOF_BUCKET, `deposits/${user.id}`, input.proof) : null;
   const hours = Number(await getSetting("DEPOSIT_EXPIRY_HOURS"));
@@ -162,7 +162,7 @@ export async function agentConfirmDeposit(actor: Actor, depositId: string, agent
       await credit(tx, { ...d, status: "CONFIRMED_BY_AGENT" }, actor);
       return "CREDITED" as const;
     }
-    const financeUsers = await tx.user.findMany({ where: { role: { in: ["FINANCE", "SUPER_ADMIN"] }, status: "ACTIVE" }, select: { id: true } });
+    const financeUsers = await tx.user.findMany({ where: { role: { in: ["FINANCE", "SUPER_ADMIN"], status: "ACTIVE" }, select: { id: true } } });
     for (const f of financeUsers)
       await notify(tx, f.id, "Dépôt à valider", `${d.reference} : ${formatMoney(d.amountCredited)} confirmé par ${d.agent.displayName}, au-delà du seuil.`, "/admin/depots");
     return "CONFIRMED_BY_AGENT" as const;
@@ -203,7 +203,7 @@ export async function financeRejectDeposit(actor: Actor, depositId: string, reas
   if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
   await inTransaction(async (tx) => {
     const d = await lockDeposit(tx, depositId);
-    if (!["AWAITING_AGENT", "CONFIRMED_BY_AGENT", "DISPUTED"].includes(d.status))
+    if (!await ["AWAITING_AGENT", "CONFIRMED_BY_AGENT", "DISPUTED"].includes(d.status))
       throw new DomainError("ALREADY_PROCESSED", "Cette demande ne peut plus être rejetée.");
     await tx.depositRequest.update({ where: { id: d.id }, data: { status: "REJECTED", rejectReason: reason.trim() } });
     await audit(tx, actor, { action: "deposit.finance_reject", entityType: "DepositRequest", entityId: d.id, reason });
@@ -217,7 +217,7 @@ export async function disputeDeposit(actor: Actor, depositId: string, reason: st
   if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
   await inTransaction(async (tx) => {
     const d = await lockDeposit(tx, depositId);
-    if (!["AWAITING_AGENT", "CONFIRMED_BY_AGENT"].includes(d.status)) throw new DomainError("ALREADY_PROCESSED", "Cette demande ne peut plus être mise en litige.");
+    if (!await ["AWAITING_AGENT", "CONFIRMED_BY_AGENT"].includes(d.status)) throw new DomainError("ALREADY_PROCESSED", "Cette demande ne peut plus être mise en litige.");
     await tx.depositRequest.update({ where: { id: d.id }, data: { status: "DISPUTED", reviewNote: reason.trim() } });
     await audit(tx, actor, { action: "deposit.dispute", entityType: "DepositRequest", entityId: d.id, reason });
     await notify(tx, d.userId, "Dépôt en litige", `${d.reference} est en cours de vérification par notre équipe.`, "/espace/depot");

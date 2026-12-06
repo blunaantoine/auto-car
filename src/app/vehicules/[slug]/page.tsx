@@ -167,8 +167,8 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
                   <Link href={`/connexion?next=/vehicules/${op.slug}`} className="btn-primary w-full">Se connecter</Link>
                   <Link href="/inscription" className="btn-ghost w-full">Créer un compte</Link>
                 </div>
-              ) : !user.emailVerifiedAt || user.status !== "ACTIVE" ? (
-                <Notice tone="warning">Votre compte doit être vérifié pour investir. <Link href="/verification" className="font-semibold underline">Vérifier mon compte</Link></Notice>
+              ) : user.status !== "ACTIVE" ? (
+                <Notice tone="warning">Votre compte n&apos;est pas encore actif. Contactez l&apos;assistance si le problème persiste.</Notice>
               ) : wallet!.available < min ? (
                 <Notice>Votre solde disponible ({formatMoney(wallet!.available)}) est inférieur au minimum. <Link href="/espace/depot" className="font-semibold underline">Alimenter mon portefeuille</Link></Notice>
               ) : (

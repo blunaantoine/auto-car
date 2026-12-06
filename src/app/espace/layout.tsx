@@ -1,5 +1,4 @@
 import { requireUser } from "@/lib/auth/session";
-import { redirect } from "next/navigation";
 import { NavTabs } from "@/components/nav-tabs";
 
 const LINKS: [string, string][] = [
@@ -12,8 +11,7 @@ const LINKS: [string, string][] = [
 ];
 
 export default async function SpaceLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireUser();
-  if (!user.emailVerifiedAt) redirect("/verification");
+  await requireUser();
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
       <div className="mb-6">

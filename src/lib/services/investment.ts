@@ -50,8 +50,8 @@ export async function invest(input: InvestInput) {
 
     const user = await tx.user.findUnique({ where: { id: input.userId } });
     if (!user) throw new DomainError("NOT_FOUND", "Utilisateur introuvable.");
-    if (user.status !== "ACTIVE" || !user.emailVerifiedAt) {
-      throw new DomainError("ACCOUNT_NOT_AUTHORIZED", "Votre compte doit être vérifié et actif pour investir.");
+    if (user.status !== "ACTIVE") {
+      throw new DomainError("ACCOUNT_NOT_AUTHORIZED", "Votre compte doit être actif pour investir.");
     }
     if (!isInvestable(op.status as OperationStatus)) {
       throw new DomainError("NOT_INVESTABLE", "Cette opération n'est pas ouverte au financement.");
