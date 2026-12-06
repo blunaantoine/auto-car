@@ -1,7 +1,7 @@
 // INTERGLOBE — configuration pm2 de l'application en production.
 // L'application n'écoute QUE sur 127.0.0.1:3011 (le port 3000 est déjà occupé
 // sur ce serveur) ; Nginx fait le relais HTTPS → 127.0.0.1:3011.
-// Les variables métier (DATABASE_URL, PHOTOS_DIR…) viennent du fichier .env
+// La variable métier DATABASE_URL vient du fichier .env
 // de l'application, chargé automatiquement par Next.js au démarrage.
 module.exports = {
   apps: [
