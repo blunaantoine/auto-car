@@ -1,8 +1,9 @@
 "use server";
+import type { Role } from "@/lib/domain/enums";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import type { ExpenseCategory, OperationStatus } from "@prisma/client";
+import type { ExpenseCategory, OperationStatus } from "@/lib/domain/enums";
 import { runAction, str, type ActionState } from "@/lib/actions";
 import { requireActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
@@ -70,8 +71,8 @@ function parseBudgetLines(fd: FormData) {
     const raw = str(fd, `budget_${category}`);
     if (!raw) return [];
     const amount = parseMoney(raw);
-    if (amount === null) throw new DomainError("INVALID", `Budget « ${EXPENSE_CATEGORY_LABELS[category]} » invalide.`);
-    return amount > 0n ? [{ category, label: EXPENSE_CATEGORY_LABELS[category], amount }] : [];
+    if (amount === null) throw new DomainError("INVALID", `Budget « ${EXPENSE_CATEGORY_LABELS[category as keyof typeof EXPENSE_CATEGORY_LABELS]} » invalide.`);
+    return amount > 0n ? [{ category, label: EXPENSE_CATEGORY_LABELS[category as keyof typeof EXPENSE_CATEGORY_LABELS], amount }] : [];
   });
   return { budgetLines };
 }
@@ -82,8 +83,8 @@ function parseOperation(fd: FormData): OperationInput {
     const raw = str(fd, `budget_${category}`);
     if (!raw) return [];
     const amount = parseMoney(raw);
-    if (amount === null) throw new DomainError("INVALID", `Budget « ${EXPENSE_CATEGORY_LABELS[category]} » invalide.`);
-    return amount > 0n ? [{ category, label: EXPENSE_CATEGORY_LABELS[category], amount }] : [];
+    if (amount === null) throw new DomainError("INVALID", `Budget « ${EXPENSE_CATEGORY_LABELS[category as keyof typeof EXPENSE_CATEGORY_LABELS]} » invalide.`);
+    return amount > 0n ? [{ category, label: EXPENSE_CATEGORY_LABELS[category as keyof typeof EXPENSE_CATEGORY_LABELS], amount }] : [];
   });
   return { ...d, acquisitionBudget: d.companyContribution + d.investorTarget, budgetLines };
 }
@@ -258,7 +259,7 @@ export async function userRoleAction(_: ActionState, fd: FormData): Promise<Acti
       const u = await tx.user.findUniqueOrThrow({ where: { id: userId } });
       await tx.user.update({ where: { id: userId }, data: { role } });
       await tx.session.deleteMany({ where: { userId } });
-      await audit(tx, actor, { action: "user.role", entityType: "User", entityId: userId, before: { role: u.role }, after: { role }, reason });
+      await audit(tx, actor, { action: "user.role", entityType: "User", entityId: userId, before: { role: u.role as Role }, after: { role }, reason });
     });
     revalidatePath(`/admin/utilisateurs/${userId}`);
     return "Rôle mis à jour (les sessions de l'utilisateur ont été fermées).";
