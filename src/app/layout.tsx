@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Inter } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
+import { BRAND_LOGO_DATA_URI } from "@/lib/brand-logo";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -26,7 +27,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 text-sm text-muted sm:grid-cols-3">
             <div>
               <div className="flex items-center gap-2.5 font-extrabold tracking-tight text-ink">
-                <span className="grid h-9 w-9 place-items-center rounded-xl bg-linear-to-br from-ink to-accent text-xs font-bold text-white shadow-sm" aria-hidden>IG</span>
+                {/* Logo officiel INTERGLOBE — emblème isolé (le mot « INTERGLOBE » reste en texte à côté) */}
+                <img src={BRAND_LOGO_DATA_URI} alt="" className="h-9 w-9 rounded-xl object-contain shadow-sm" aria-hidden />
                 INTERGLOBE
               </div>
               <p className="mt-3 max-w-xs leading-relaxed">Financement participatif d&apos;opérations automobiles : achat, remise en état, revente.</p>
