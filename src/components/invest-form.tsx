@@ -29,7 +29,7 @@ export function InvestForm(props: {
   const problem =
     amount === null ? "Saisissez un montant entier." :
     amount < min ? `Minimum : ${fmt(min)}.` :
-    amount > remaining ? `Reste à financer : ${fmt(remaining)}.` :
+    amount > remaining ? `Vous pouvez investir jusqu'à ${fmt(remaining)} sur cette opération (plafond par investisseur ou reste à financer).` :
     amount > balance ? `Solde disponible insuffisant (${fmt(balance)}).` : null;
 
   const E = BigInt(props.companyContribution);
@@ -56,7 +56,7 @@ export function InvestForm(props: {
           onChange={(e) => setRaw(e.target.value)}
           aria-describedby="amount-help"
         />
-        <p id="amount-help" className="mt-1 text-xs text-muted">Solde disponible : {fmt(balance)} · Reste à financer : {fmt(remaining)}</p>
+        <p id="amount-help" className="mt-1 text-xs text-muted">Solde disponible : {fmt(balance)} · Vous pouvez investir jusqu'à : {fmt(remaining)}</p>
         {raw && problem && <p className="mt-2 text-sm text-red-700">{problem}</p>}
         <button type="button" className="btn-primary mt-4 w-full" disabled={!!problem} onClick={() => setStep("recap")}>
           Continuer

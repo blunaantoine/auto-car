@@ -98,24 +98,27 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
         </div>
       )}
 
-      {!confirme && (
-        <Section title="Nouveau dépôt">
-          {methods.length ? (
-            <DepositWizard
-              methods={methods}
-              minCredited={minCredited}
-              proofEnabled={storageConfigured()}
-              userRef={`IG-${user.id.slice(-8).toUpperCase()}`}
-              userCountryCode={user.countryCode}
-            />
-          ) : (
-            <Notice tone="warning">
-              Aucun moyen de paiement n&apos;est disponible pour l&apos;instant (aucun agent actif avec un taux de change défini).
-              Contactez l&apos;assistance — votre référence de dépôt est <span className="font-mono font-semibold">IG-{user.id.slice(-8).toUpperCase()}</span>.
-            </Notice>
-          )}
-        </Section>
-      )}
+      {/* L'assistant est rendu même après confirmation (confirmer=true) : il ne
+          s'affiche pas mais son effet nettoie le brouillon local — sinon une
+          saisie déjà soumise serait restaurée et pourrait être renvoyée deux fois.
+          Même structure que la page retrait. */}
+      <Section title="Nouveau dépôt">
+        {methods.length ? (
+          <DepositWizard
+            methods={methods}
+            minCredited={minCredited}
+            proofEnabled={storageConfigured()}
+            userRef={`IG-${user.id.slice(-8).toUpperCase()}`}
+            userCountryCode={user.countryCode}
+            confirmer={confirme}
+          />
+        ) : confirme ? null : (
+          <Notice tone="warning">
+            Aucun moyen de paiement n&apos;est disponible pour l&apos;instant (aucun agent actif avec un taux de change défini).
+            Contactez l&apos;assistance — votre référence de dépôt est <span className="font-mono font-semibold">IG-{user.id.slice(-8).toUpperCase()}</span>.
+          </Notice>
+        )}
+      </Section>
 
       <div className="mt-8">
         <Section title="Mes dépôts">

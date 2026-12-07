@@ -7,7 +7,8 @@ const LINKS: [string, string][] = [
   ["/espace/retrait", "Retrait"],
   ["/espace/investissements", "Investissements"],
   ["/espace/gains", "Gains"],
-  ["/espace/securite", "Sécurité"],
+  ["/espace/securite", "Mon compte"],
+  ["/comment-ca-marche", "Guide"],
 ];
 
 export default async function SpaceLayout({ children }: { children: React.ReactNode }) {

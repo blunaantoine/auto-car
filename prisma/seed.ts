@@ -1,6 +1,7 @@
 // Données de démonstration — développement uniquement.
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
+import { readFileSync, existsSync } from "node:fs";
 import type { Role } from "../src/lib/domain/enums";
 import { getUserWallet } from "../src/lib/ledger/ledger";
 import { creditDeposit } from "../src/lib/services/wallet";
@@ -20,6 +21,15 @@ import { addPaymentMethod } from "../src/lib/services/agents";
 import { submitDeposit } from "../src/lib/services/deposits";
 
 if (process.env.NODE_ENV === "production") throw new Error("Seed interdit en production.");
+
+// tsx ne charge pas automatiquement le fichier .env (contrairement à next dev) :
+// on l'lit manuellement pour que DATABASE_URL soit défini lors d'un simple `npm run db:seed`.
+if (existsSync(".env")) {
+  for (const line of readFileSync(".env", "utf8").split("\n")) {
+    const m = line.match(/^\s*([A-Z_]+)\s*=\s*"?([^"]*)"?\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+  }
+}
 
 const prisma = new PrismaClient();
 const PASSWORD = process.env.SEED_PASSWORD || "Demo2026interglobe";

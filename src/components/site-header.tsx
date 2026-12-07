@@ -2,7 +2,7 @@ import type { Role } from "@/lib/domain/enums";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
-import { logoutAction } from "@/app/actions/auth";
+import { AccountMenu } from "@/components/account-menu";
 import { MobileTabBar } from "@/components/mobile-tab-bar";
 
 const NAV_CLS = "rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-accent-soft hover:text-ink";
@@ -19,6 +19,7 @@ export async function SiteHeader() {
   else if (user && can(user.role as Role, "backoffice.access")) tabs.push({ href: "/admin", label: "Admin" });
   else if (user) tabs.push({ href: "/espace", label: "Portefeuille" });
   else tabs.push({ href: "/connexion", label: "Connexion" });
+  if (user) tabs.push({ href: "/espace/securite", label: "Compte" });
 
   return (
     <>
@@ -39,12 +40,7 @@ export async function SiteHeader() {
           </nav>
           <div className="flex items-center gap-2">
             {user ? (
-              <>
-                <span className="hidden text-sm font-medium text-muted md:inline">{user.firstName}</span>
-                <form action={logoutAction}>
-                  <button className="btn-ghost px-3 py-1.5 text-xs sm:text-sm">Déconnexion</button>
-                </form>
-              </>
+              <AccountMenu firstName={user.firstName} lastName={user.lastName} />
             ) : (
               <>
                 <Link href="/connexion" className="btn-ghost px-3 py-1.5 text-xs sm:text-sm">Connexion</Link>

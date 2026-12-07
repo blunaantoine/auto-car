@@ -70,7 +70,13 @@ export function DepositWizard(props: {
   const [payerAccount, setPayerAccount] = useState("");
   const [paid, setPaid] = useState(false);
   const [proof, setProof] = useState<File | null>(null);
-  const [countryCode, setCountryCode] = useState(props.userCountryCode);
+  // Pays initial : pays de résidence de l'utilisateur s'il y a des agents, sinon
+  // premier pays réellement disponible — jamais une page bloquée sans choix.
+  const [countryCode, setCountryCode] = useState(
+    props.methods.some((m) => m.countryCode === props.userCountryCode)
+      ? props.userCountryCode
+      : (props.methods[0]?.countryCode ?? ""),
+  );
   const [restaure, setRestaure] = useState(false);
 
   const pays = useMemo(() => {
@@ -96,7 +102,9 @@ export function DepositWizard(props: {
       if (typeof b.payerReference === "string") setPayerReference(b.payerReference);
       if (typeof b.payerAccount === "string") setPayerAccount(b.payerAccount);
       if (typeof b.paid === "boolean") setPaid(b.paid);
-      if (typeof b.countryCode === "string") setCountryCode(b.countryCode);
+      // Le pays du brouillon n'est appliqué que s'il dispose encore de moyens de paiement
+      // (un agent a pu être désactivé depuis la dernière visite).
+      if (typeof b.countryCode === "string" && props.methods.some((m) => m.countryCode === b.countryCode)) setCountryCode(b.countryCode);
       if (typeof b.step === "number" && b.step >= 0 && b.step <= 3) setStep(b.step);
       setRestaure(true);
     } catch {
@@ -198,8 +206,8 @@ export function DepositWizard(props: {
       {step === 1 && (
         <section className="space-y-4" aria-label="Étape 2 : moyen de paiement">
           <h2 className="text-lg font-semibold text-ink">2 · Choisissez votre moyen de paiement</h2>
-          {pays.length > 1 && (
-            <div className="flex flex-wrap gap-2">
+          {pays.length >= 1 && (
+            <div className="flex flex-wrap gap-2" aria-label="Choix du pays">
               {pays.map((p) => (
                 <button key={p.code} type="button" onClick={() => setCountryCode(p.code)}
                   className={`rounded-full px-3 py-1.5 text-sm ring-1 ring-inset ${countryCode === p.code ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-paper"}`}>

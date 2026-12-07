@@ -6,7 +6,7 @@ import { formatDateTime } from "@/lib/labels";
 import { Badge, KeyValue, PageHeader, Section } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Sécurité" };
+export const metadata = { title: "Mon compte" };
 
 export default async function Security() {
   const user = await requireUser();
