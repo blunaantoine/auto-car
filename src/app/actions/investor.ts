@@ -49,20 +49,28 @@ export async function claimAction(_: ActionState, fd: FormData): Promise<ActionS
 }
 
 export async function requestWithdrawalAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  return runAction(async () => {
+  let reference: string | null = null;
+  const res = await runAction(async () => {
     const user = await requireUser();
     const amount = parseMoney(String(fd.get("amount") ?? ""));
     if (amount === null) throw new DomainError("INVALID", "Montant invalide.");
+    // La demande n'est créée qu'à la confirmation du parcours ; en cas d'échec,
+    // rien n'est écrit et l'utilisateur peut renvoyer sans rien ressaisir.
     const r = await requestWithdrawal(user.id, {
       amount,
       provider: String(fd.get("provider") ?? ""),
       beneficiaryName: String(fd.get("beneficiaryName") ?? ""),
       beneficiaryPhone: String(fd.get("beneficiaryPhone") ?? ""),
     });
+    reference = r.reference;
+  });
+  if (reference) {
     revalidatePath("/espace");
     revalidatePath("/espace/retrait");
-    return `Demande ${r.reference} enregistrée : le montant est réservé sur votre portefeuille et sera transféré après vérification par notre équipe.`;
-  });
+    // L'écran de confirmation (étape 5) affiche la référence unique générée.
+    redirect(`/espace/retrait?confirmee=${reference}`);
+  }
+  return res;
 }
 
 export async function cancelWithdrawalAction(_: ActionState, fd: FormData): Promise<ActionState> {

@@ -5,14 +5,15 @@ import { requireUser } from "@/lib/auth/session";
 import { DEPOSIT_STATUS_LABELS } from "@/lib/domain/deposit";
 import { formatDateTime } from "@/lib/labels";
 import { formatMoney } from "@/lib/money";
-import { currentRate, depositAgents } from "@/lib/services/agents";
+import { currentRate } from "@/lib/services/agents";
 import { expireStaleDeposits } from "@/lib/services/deposits";
 import { getSetting } from "@/lib/services/settings";
 import { storageConfigured } from "@/lib/storage";
 import { cancelDepositAction } from "@/app/actions/deposits";
 import { ActionForm } from "@/components/action-form";
-import { DepositForm } from "@/components/deposit-form";
-import { Badge, Empty, KeyValue, Notice, PageHeader, Section } from "@/components/ui";
+import { DepositWizard, type WizardMethod } from "@/components/deposit-wizard";
+import { StepperTermine } from "@/components/stepper";
+import { Badge, Notice, PageHeader, Section } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Effectuer un dépôt" };
@@ -20,107 +21,101 @@ export const metadata = { title: "Effectuer un dépôt" };
 const localMoney = (n: bigint, cur: string) => formatMoney(n, cur === "XOF" || cur === "XAF" ? "FCFA" : cur);
 const tone = (s: string) => (s === "CREDITED" ? "success" : s === "REJECTED" || s === "DISPUTED" ? "danger" : s === "EXPIRED" || s === "CANCELLED" ? "neutral" : "warning");
 
-export default async function DepositPage({ searchParams }: { searchParams: Promise<{ pays?: string; methode?: string; declare?: string }> }) {
+export default async function DepositPage({ searchParams }: { searchParams: Promise<{ declare?: string; ref?: string }> }) {
   const sp = await searchParams;
   const user = await requireUser();
   await expireStaleDeposits();
-  const [countries, mine] = await Promise.all([
-    prisma.country.findMany({ where: { active: true }, orderBy: { name: "asc" }, include: { agents: { where: { status: "ACTIVE", canDeposit: true, paymentMethods: { some: { active: true } } }, select: { id: true } } } }),
+
+  // Tous les moyens de paiement réellement disponibles : agents actifs qui
+  // acceptent les dépôts, moyens actifs, avec le taux courant de chaque devise.
+  const [agents, mine, minCredited] = await Promise.all([
+    prisma.agent.findMany({
+      where: { status: "ACTIVE", canDeposit: true, paymentMethods: { some: { active: true } } },
+      include: { country: true, paymentMethods: { where: { active: true }, orderBy: { provider: "asc" } } },
+      orderBy: [{ city: "asc" }, { displayName: "asc" }],
+    }),
     prisma.depositRequest.findMany({ where: { userId: user.id }, include: { agent: true }, orderBy: { createdAt: "desc" }, take: 20 }),
+    getSetting("MIN_DEPOSIT"),
   ]);
-  const country = sp.pays ?? user.countryCode;
-  const agents = await depositAgents(country);
-  const method = sp.methode ? agents.flatMap((a) => a.paymentMethods.map((m) => ({ ...m, agent: a }))).find((m) => m.id === sp.methode) : undefined;
-  const rate = method ? await currentRate(method.currency) : null;
-  const minCredited = await getSetting("MIN_DEPOSIT");
+
+  const taux = new Map<string, { rate: string; source: string }>();
+  for (const a of agents) {
+    for (const m of a.paymentMethods) {
+      if (!taux.has(m.currency)) {
+        const r = await currentRate(m.currency);
+        if (r) taux.set(m.currency, r);
+      }
+    }
+  }
+  const methods: WizardMethod[] = agents.flatMap((a) =>
+    a.paymentMethods
+      .filter((m) => taux.has(m.currency))
+      .map((m) => ({
+        id: m.id,
+        provider: m.provider,
+        currency: m.currency,
+        minAmount: m.minAmount.toString(),
+        maxAmount: m.maxAmount?.toString() ?? null,
+        feeFixed: m.feeFixed.toString(),
+        feeBps: m.feeBps,
+        delay: m.delay,
+        rate: taux.get(m.currency)!.rate,
+        rateSource: taux.get(m.currency)!.source,
+        accountName: m.accountName,
+        accountNumber: m.accountNumber,
+        agentName: a.displayName,
+        agentCity: a.city,
+        agentZone: a.zone,
+        instructions: a.instructions,
+        countryCode: a.countryCode,
+        countryFlag: a.country.flag,
+        countryName: a.country.name,
+      })),
+  );
+
+  const confirme = sp.declare === "1";
+  const ref = sp.ref ?? "";
 
   return (
     <>
-      <PageHeader title="Effectuer un dépôt" subtitle="Via un agent local de votre pays. Crédit du portefeuille après vérification des fonds." />
-      {sp.declare && <div className="mb-6"><Notice tone="success">Dépôt déclaré. L&apos;agent va vérifier la réception ; vous serez notifié dès le crédit.</Notice></div>}
+      <PageHeader title="Effectuer un dépôt" subtitle="Parcours guidé en 4 étapes — crédit du portefeuille après vérification des fonds par l'agent." />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <div className="space-y-6">
-          <Section title="1. Votre pays">
-            <div className="flex flex-wrap gap-2">
-              {countries.map((c) => (
-                <Link key={c.code} href={`/espace/depot?pays=${c.code}`} aria-current={c.code === country ? "true" : undefined}
-                  className={`rounded-full px-3 py-1.5 text-sm ring-1 ring-inset ${c.code === country ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-paper"}`}>
-                  {c.flag} {c.name} <span className="opacity-70">{c.dialCode}</span>
-                  {c.agents.length === 0 && <span className="ml-1 text-xs opacity-70">· bientôt</span>}
-                </Link>
-              ))}
-            </div>
-          </Section>
-
-          <Section title="2. Un agent et un moyen de paiement">
-            {agents.length ? (
-              <ul className="space-y-4">
-                {agents.map((a) => (
-                  <li key={a.id} className="rounded-lg border border-line p-4">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <div className="font-semibold text-ink">{a.displayName}</div>
-                      <div className="text-xs text-muted">{a.city}{a.zone ? ` · ${a.zone}` : ""}{a.hours ? ` · ${a.hours}` : ""}</div>
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {a.paymentMethods.map((m) => (
-                        <Link key={m.id} href={`/espace/depot?pays=${country}&methode=${m.id}`}
-                          className={`rounded-lg px-3 py-2 text-sm ring-1 ring-inset ${m.id === method?.id ? "bg-accent text-white ring-accent" : "bg-white ring-line hover:bg-paper"}`}>
-                          <div className="font-medium">{m.provider}</div>
-                          <div className="text-xs opacity-80">
-                            {m.feeBps || m.feeFixed ? `Frais ${m.feeBps ? `${m.feeBps / 100} %` : ""}${m.feeBps && m.feeFixed ? " + " : ""}${m.feeFixed ? localMoney(m.feeFixed, m.currency) : ""}` : "Sans frais"}
-                            {m.delay ? ` · ${m.delay}` : ""}
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <Empty>Aucun agent n&apos;est encore disponible dans ce pays. Contactez l'assistance.</Empty>
-            )}
-          </Section>
-
-          {method && (
-            <Section title="3. Envoyez le paiement">
-              <p className="mb-3 text-sm text-gray-700">Effectuez le transfert depuis votre application ou votre opérateur vers :</p>
-              <KeyValue items={[
-                ["Opérateur", method.provider],
-                ["Bénéficiaire", method.accountName],
-                ["Numéro / identifiant", <span key="n" className="font-mono">{method.accountNumber}</span>],
-                ["Devise", method.currency],
-                ["Montant", `${localMoney(method.minAmount, method.currency)} minimum${method.maxAmount ? ` · ${localMoney(method.maxAmount, method.currency)} maximum` : ""}`],
-                ["Délai indicatif", method.delay ?? "—"],
-                ["Agent", `${method.agent.displayName} — ${method.agent.city}`],
-              ]} />
-              {method.agent.instructions && <div className="mt-3"><Notice>{method.agent.instructions}</Notice></div>}
-              <p className="mt-3 text-xs text-muted">Indiquez la référence {`IG-${user.id.slice(-8).toUpperCase()}`} dans le motif du transfert si votre opérateur le permet.</p>
-            </Section>
+      {confirme && (
+        <div className="mb-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
+          <StepperTermine />
+          <h2 className="text-lg font-bold text-emerald-900">Déclaration enregistrée — merci&nbsp;!</h2>
+          {ref && (
+            <p className="mt-2 text-sm text-emerald-900">
+              Référence unique de votre demande : <span className="font-mono font-bold">{ref}</span> — conservez-la pour tout échange avec l&apos;assistance.
+            </p>
           )}
+          <ul className="mt-3 list-inside list-disc space-y-1 text-sm text-emerald-900">
+            <li>Votre demande a le statut <strong>« En attente de vérification »</strong> : vous la voyez dans votre historique ci-dessous.</li>
+            <li>L&apos;agent vérifie la réception réelle des fonds auprès de l&apos;opérateur.</li>
+            <li>Votre portefeuille est crédité après cette vérification — vous recevez une notification à chaque étape.</li>
+            <li>Une capture d&apos;écran seule ne suffit jamais : la vérification par l&apos;agent est obligatoire.</li>
+          </ul>
         </div>
+      )}
 
-        <aside className="space-y-6 lg:sticky lg:top-20 lg:self-start">
-          {method && rate ? (
-            <Section title="4. Déclarez votre dépôt">
-              <DepositForm
-                methodId={method.id}
-                currency={method.currency}
-                min={method.minAmount.toString()}
-                max={method.maxAmount?.toString() ?? null}
-                feeFixed={method.feeFixed.toString()}
-                feeBps={method.feeBps}
-                rate={rate.rate}
-                rateSource={rate.source}
-                minCredited={minCredited}
-                proofEnabled={storageConfigured()}
-              />
-            </Section>
+      {!confirme && (
+        <Section title="Nouveau dépôt">
+          {methods.length ? (
+            <DepositWizard
+              methods={methods}
+              minCredited={minCredited}
+              proofEnabled={storageConfigured()}
+              userRef={`IG-${user.id.slice(-8).toUpperCase()}`}
+              userCountryCode={user.countryCode}
+            />
           ) : (
-            <Notice>Choisissez un pays, puis un moyen de paiement chez un agent pour voir ses coordonnées.</Notice>
+            <Notice tone="warning">
+              Aucun moyen de paiement n&apos;est disponible pour l&apos;instant (aucun agent actif avec un taux de change défini).
+              Contactez l&apos;assistance — votre référence de dépôt est <span className="font-mono font-semibold">IG-{user.id.slice(-8).toUpperCase()}</span>.
+            </Notice>
           )}
-        </aside>
-      </div>
+        </Section>
+      )}
 
       <div className="mt-8">
         <Section title="Mes dépôts">
@@ -153,10 +148,15 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
               </table>
             </div>
           ) : (
-            <p className="text-sm text-muted">Aucun dépôt pour l&apos;instant.</p>
+            <p className="text-sm text-muted">Aucun dépôt pour l&apos;instant — votre première déclaration apparaîtra ici avec sa référence unique.</p>
           )}
         </Section>
       </div>
+
+      <p className="mt-6 text-xs text-muted">
+        Besoin d&apos;aide&nbsp;? <Link href="/comment-ca-marche" className="text-accent hover:underline">Comment ça marche</Link> ·
+        en cas de problème de vérification, contactez l&apos;assistance avec votre référence DEP-….
+      </p>
     </>
   );
 }

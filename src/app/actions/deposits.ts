@@ -21,14 +21,16 @@ import { formObject, moneyField, optionalMoneyField } from "@/lib/validation";
 // ─────────────────────────── Investisseur ───────────────────────────
 
 export async function submitDepositAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  let ok = false;
+  let reference: string | null = null;
   const res = await runAction(async () => {
     const user = await requireUser();
     const amount = parseMoney(str(fd, "amount"));
     if (amount === null) throw new DomainError("INVALID", "Montant invalide.");
     if (fd.get("paid") !== "on") throw new DomainError("NOT_PAID", "Confirmez avoir effectué le transfert avant de déclarer le dépôt.");
     const proof = fd.get("proof");
-    await submitDeposit({
+    // La demande n'est créée qu'à la confirmation du parcours ; en cas d'échec
+    // (validation, réseau), rien n'est écrit et l'utilisateur peut renvoyer.
+    const d = await submitDeposit({
       userId: user.id,
       methodId: str(fd, "methodId"),
       amountLocal: amount,
@@ -36,11 +38,12 @@ export async function submitDepositAction(_: ActionState, fd: FormData): Promise
       payerAccount: str(fd, "payerAccount") || null,
       proof: proof instanceof File && proof.size > 0 ? new Uint8Array(await proof.arrayBuffer()) : null,
     });
-    ok = true;
+    reference = d.reference;
   });
-  if (ok) {
+  if (reference) {
     revalidatePath("/espace", "layout");
-    redirect("/espace/depot?declare=1");
+    // L'écran de confirmation (étape 5) affiche la référence unique générée.
+    redirect(`/espace/depot?declare=1&ref=${reference}`);
   }
   return res;
 }
