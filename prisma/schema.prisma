@@ -379,6 +379,7 @@ model Agent {
   hours          String?
   instructions   String?
   supportContact String?
+  online         Boolean     @default(false) // agent système de paiement en ligne (Chariow) : la vérification des dépôts est faite par l'équipe financière dans le back-office
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
@@ -401,6 +402,7 @@ model AgentPaymentMethod {
   feeFixed      BigInt   @default(0) // frais fixes en devise locale
   feeBps        Int      @default(0) // frais proportionnels en points de base (100 = 1 %)
   delay         String? // délai indicatif
+  url           String? // paiement en ligne : page de paiement du partenaire (ex. Chariow) — null pour un transfert local
   active        Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

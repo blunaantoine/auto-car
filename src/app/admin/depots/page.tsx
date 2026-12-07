@@ -9,7 +9,7 @@ import { formatMoney } from "@/lib/money";
 import { expireStaleDeposits } from "@/lib/services/deposits";
 import { getSetting } from "@/lib/services/settings";
 import { PROOF_BUCKET, signedUrl } from "@/lib/storage";
-import { financeDepositAction } from "@/app/actions/deposits";
+import { financeConfirmDepositAction, financeDepositAction } from "@/app/actions/deposits";
 import { ActionForm } from "@/components/action-form";
 import { Badge, Empty, Notice, PageHeader } from "@/components/ui";
 
@@ -26,6 +26,8 @@ const localMoney = (n: bigint, cur: string) => formatMoney(n, cur === "XOF" || c
 
 const RESULTS: Record<string, string> = {
   validate: "Dépôt validé et crédité — le portefeuille a été approvisionné une seule fois (crédit protégé contre les doublons).",
+  credite: "Dépôt en ligne confirmé et crédité — le portefeuille a été approvisionné une seule fois (crédit protégé contre les doublons).",
+  confirme: "Dépôt en ligne confirmé — le montant dépasse le seuil : une validation financière supplémentaire est requise.",
   reject: "Dépôt rejeté — le motif a été enregistré et communiqué à l'investisseur.",
   dispute: "Demande d'informations complémentaires envoyée à l'investisseur.",
 };
@@ -152,6 +154,15 @@ export default async function Deposits({ searchParams }: { searchParams: Promise
                   {d.status !== "AWAITING_AGENT" && d.confirmedAt && <button name="decision" value="VALIDATE" className="btn-accent px-3 py-1.5">Valider et créditer</button>}
                   {d.status !== "DISPUTED" && <button name="decision" value="DISPUTE" className="btn-ghost px-3 py-1.5">Demander des informations</button>}
                   <button name="decision" value="REJECT" className="btn-danger px-3 py-1.5">Rejeter</button>
+                </ActionForm>
+              )}
+              {review && d.status === "AWAITING_AGENT" && d.agent.online && (
+                <ActionForm action={financeConfirmDepositAction} className="mt-3 flex flex-wrap items-end gap-2 border-t border-line/70 pt-3">
+                  <input type="hidden" name="depositId" value={d.id} />
+                  <input type="hidden" name="filtre" value={filtre} />
+                  <input name="agentReference" required className="input max-w-sm py-1.5" placeholder="Référence de la commande Chariow vérifiée sur le tableau de bord" />
+                  <input name="note" className="input max-w-xs py-1.5" placeholder="Note (facultatif)" />
+                  <button className="btn-accent px-3 py-1.5">Confirmer la réception (paiement en ligne)</button>
                 </ActionForm>
               )}
             </article>

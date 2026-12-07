@@ -67,6 +67,7 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
         agentCity: a.city,
         agentZone: a.zone,
         instructions: a.instructions,
+        url: m.url ?? null,
         countryCode: a.countryCode,
         countryFlag: a.country.flag,
         countryName: a.country.name,
@@ -78,7 +79,7 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Effectuer un dépôt" subtitle="Parcours guidé en 4 étapes — crédit du portefeuille après vérification des fonds par l'agent." />
+      <PageHeader title="Effectuer un dépôt" subtitle="Parcours guidé en 4 étapes — paiement en ligne via Chariow ou agent local : crédit du portefeuille après vérification des fonds." />
 
       {confirme && (
         <div className="mb-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
@@ -91,9 +92,9 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
           )}
           <ul className="mt-3 list-inside list-disc space-y-1 text-sm text-emerald-900">
             <li>Votre demande a le statut <strong>« En attente de vérification »</strong> : vous la voyez dans votre historique ci-dessous.</li>
-            <li>L&apos;agent vérifie la réception réelle des fonds auprès de l&apos;opérateur.</li>
+            <li>Le paiement est vérifié — par l&apos;agent local, ou par notre équipe pour un paiement en ligne Chariow — avant le crédit.</li>
             <li>Votre portefeuille est crédité après cette vérification — vous recevez une notification à chaque étape.</li>
-            <li>Une capture d&apos;écran seule ne suffit jamais : la vérification par l&apos;agent est obligatoire.</li>
+            <li>Une capture d&apos;écran seule ne suffit jamais : la vérification est obligatoire.</li>
           </ul>
         </div>
       )}

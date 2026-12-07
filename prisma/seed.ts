@@ -170,6 +170,26 @@ async function main() {
   const flooz = await prisma.agentPaymentMethod.findFirstOrThrow({ where: { agentId: kossi.id, provider: { startsWith: "Flooz" } } });
   await submitDeposit({ userId: awa.id, methodId: flooz.id, amountLocal: 75_000n, payerReference: "MP251125.0915.D44021" });
 
+  // 6. Paiement en ligne — Chariow : agent système par pays actif (hors Togo),
+  //    moyen de paiement par défaut du parcours de dépôt (vérification back-office).
+  for (const c of await prisma.country.findMany({ where: { active: true, code: { not: "TG" } }, orderBy: { code: "asc" } })) {
+    const u = await user(`paiement-chariow-${c.code.toLowerCase()}@interglobe.test`, "Paiement en ligne", "Chariow", "AGENT", c.code);
+    const ag = await prisma.agent.create({
+      data: {
+        userId: u.id, displayName: "Paiement en ligne — Chariow", countryCode: c.code, city: "En ligne",
+        hours: "24 h/7 j", status: "ACTIVE", online: true,
+        instructions: "Paiement en ligne sécurisé via notre partenaire Chariow : carte bancaire ou mobile money. Après paiement, déclarez la référence de votre commande : votre portefeuille est crédité après vérification par notre équipe.",
+      },
+    });
+    await prisma.agentPaymentMethod.create({
+      data: {
+        agentId: ag.id, provider: "Chariow — paiement en ligne", accountName: "INTERGLOBE — Paiement en ligne",
+        accountNumber: "axxoyunr.mychariow.com · prd_gjqvkfct", currency: c.currency, minAmount: 2_500n, maxAmount: null,
+        feeFixed: 0n, feeBps: 0, delay: "Paiement immédiat — vérification sous quelques heures", url: "https://axxoyunr.mychariow.com", active: true,
+      },
+    });
+  }
+
   console.log("\nDonnées de démonstration créées. Mot de passe commun :", PASSWORD);
   console.log("  super@interglobe.test (super admin), admin@, finance@, finance2@, ama@, koffi@, awa@interglobe.test");
   console.log("  agents : agent.lome@interglobe.test, agent.cotonou@interglobe.test");

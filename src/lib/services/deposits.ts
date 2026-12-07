@@ -97,8 +97,16 @@ export async function submitDeposit(input: SubmitDepositInput) {
       },
     });
     await audit(tx, { id: user.id, role: user.role as Role }, { action: "deposit.submit", entityType: "DepositRequest", entityId: d.id, after: { reference: d.reference, amountLocal: d.amountLocal, currency: d.currency, payerReference } });
-    await notify(tx, method.agent.userId, "Nouveau dépôt à vérifier", `${local(d.amountLocal, d.currency)} via ${d.provider}, réf. ${payerReference} (${d.reference}).`, "/agent");
-    await notify(tx, user.id, "Dépôt déclaré", "Votre dépôt " + d.reference + " est en attente de vérification par l'agent. Il n'est pas encore investissable.", "/espace/depot");
+    if (method.agent.online) {
+      // Paiement en ligne (Chariow) : l'agent est un compte système sans connexion —
+      // c'est l'équipe financière qui vérifie la réception dans le back-office.
+      const finance = await tx.user.findMany({ where: { role: { in: ["FINANCE", "SUPER_ADMIN"] }, status: "ACTIVE" }, select: { id: true } });
+      for (const f of finance)
+        await notify(tx, f.id, "Nouveau dépôt en ligne à vérifier", `${local(d.amountLocal, d.currency)} via ${d.provider}, réf. ${payerReference} (${d.reference}).`, "/admin/depots");
+    } else {
+      await notify(tx, method.agent.userId, "Nouveau dépôt à vérifier", `${local(d.amountLocal, d.currency)} via ${d.provider}, réf. ${payerReference} (${d.reference}).`, "/agent");
+    }
+    await notify(tx, user.id, "Dépôt déclaré", "Votre dépôt " + d.reference + " est en attente de vérification. Il n'est pas encore investissable.", "/espace/depot");
     return d;
   });
 }
@@ -147,14 +155,25 @@ async function credit(tx: Tx, d: DepositRequest & { agent: { displayName: string
   return transaction;
 }
 
-/** L'agent confirme avoir réellement reçu les fonds. Il ne traite que ses propres demandes. */
+/** L'agent confirme avoir réellement reçu les fonds. Il ne traite que ses propres demandes ;
+ *  pour un paiement en ligne (Chariow), l'agent est un compte système : c'est l'équipe
+ *  financière (permission deposits.review) qui vérifie la réception à sa place. */
 export async function agentConfirmDeposit(actor: Actor, depositId: string, agentReference: string, note?: string) {
-  requirePermission(actor, "agent.access");
   if (agentReference.trim().length < 3) throw new DomainError("REFERENCE_REQUIRED", "Indiquez la référence vérifiée chez l'opérateur.");
   const threshold = BigInt(await getSetting("DEPOSIT_REVIEW_THRESHOLD"));
   return inTransaction(async (tx) => {
     const d = await lockDeposit(tx, depositId);
-    if (d.agent.userId !== actor.id) throw new DomainError("NOT_FOUND", "Demande introuvable.");
+    const estPropriétaire = d.agent.userId === actor.id;
+    if (estPropriétaire) {
+      requirePermission(actor, "agent.access");
+    } else if (d.agent.online) {
+      requirePermission(actor, "deposits.review");
+    } else {
+      // Comportement conservé : un profil non agent est refusé (FORBIDDEN), un agent
+      // non propriétaire voit un dépôt inexistant (NOT_FOUND) — pas de fuite d'information.
+      requirePermission(actor, "agent.access");
+      throw new DomainError("NOT_FOUND", "Demande introuvable.");
+    }
     if (d.agent.status !== "ACTIVE") throw new DomainError("AGENT_INACTIVE", "Votre compte agent n'est pas actif.");
     if (d.status !== "AWAITING_AGENT") throw new DomainError("ALREADY_PROCESSED", "Cette demande a déjà été traitée.");
     if (d.expiresAt < new Date()) throw new DomainError("EXPIRED", "Cette demande a expiré.");

@@ -169,3 +169,30 @@ describe("parcours de dépôt", () => {
     expect(all._sum.amount).toBe(0n);
   });
 });
+
+describe("paiement en ligne (Chariow)", () => {
+  // L'agent devient un agent système de paiement en ligne, comme ceux créés par init-sqlite.
+  beforeEach(async () => {
+    await prisma.agent.update({ where: { id: agentId }, data: { online: true } });
+  });
+
+  it("l'équipe financière confirme la réception à la place de l'agent système : crédit immédiat sous le seuil", async () => {
+    const other = await newAgent("agent-enligne@test.local");
+    const d = await submit();
+    expect(await code(agentConfirmDeposit(other.actor, d.id, "REF-X"))).toBe("FORBIDDEN"); // agent sans deposits.review
+    expect(await code(agentConfirmDeposit(investor, d.id, "REF-X"))).toBe("FORBIDDEN");
+    expect(await agentConfirmDeposit(finance, d.id, "CMD-251207-A1")).toBe("CREDITED");
+    expect(await walletBalance(investor.id)).toBe(99_990n);
+    expect(await code(agentConfirmDeposit(finance, d.id, "CMD-251207-A1"))).toBe("ALREADY_PROCESSED");
+    expect(await walletBalance(investor.id)).toBe(99_990n);
+  });
+
+  it("au-delà du seuil, la confirmation en ligne est suivie de la validation financière", async () => {
+    await updateSetting(superAdmin, "DEPOSIT_REVIEW_THRESHOLD", "50000", "test");
+    const d = await submit();
+    expect(await agentConfirmDeposit(finance, d.id, "CMD-1")).toBe("CONFIRMED_BY_AGENT");
+    expect(await walletBalance(investor.id)).toBe(0n);
+    await financeValidateDeposit(superAdmin, d.id, "Tableau de bord Chariow vérifié");
+    expect(await walletBalance(investor.id)).toBe(99_990n);
+  });
+});

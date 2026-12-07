@@ -89,6 +89,21 @@ export async function agentRejectAction(_: ActionState, fd: FormData): Promise<A
 
 // ─────────────────────────── Finance ───────────────────────────
 
+// Dépôt en ligne (Chariow) : l'agent est un compte système — l'équipe financière
+// confirme la réception vérifiée sur le tableau de bord du partenaire, à sa place.
+export async function financeConfirmDepositAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  let result: string | null = null;
+  const res = await runAction(async () => {
+    const actor = await requireActor("deposits.review");
+    result = await agentConfirmDeposit(actor, str(fd, "depositId"), str(fd, "agentReference"), str(fd, "note"));
+  });
+  if (result) {
+    revalidatePath("/admin/depots");
+    redirect(`/admin/depots?filtre=${result === "CREDITED" ? "credites" : "a-valider"}&resultat=${result === "CREDITED" ? "credite" : "confirme"}`);
+  }
+  return res;
+}
+
 export async function financeDepositAction(_: ActionState, fd: FormData): Promise<ActionState> {
   let target: string | null = null;
   const res = await runAction(async () => {

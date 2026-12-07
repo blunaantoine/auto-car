@@ -12,6 +12,7 @@
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { submitDepositAction } from "@/app/actions/deposits";
 import { quoteDeposit } from "@/lib/domain/deposit";
+import { ChariowWidget } from "./chariow-widget";
 import { Stepper } from "./stepper";
 
 const fmt = (n: bigint, cur: string) =>
@@ -34,6 +35,7 @@ export interface WizardMethod {
   agentCity: string;
   agentZone: string | null;
   instructions: string | null;
+  url: string | null; // paiement en ligne (Chariow) : page de paiement du partenaire — null pour un transfert local
   countryCode: string;
   countryFlag: string;
   countryName: string;
@@ -128,9 +130,24 @@ export function DepositWizard(props: {
   }, [amount]);
 
   const methodsPays = useMemo(
-    () => props.methods.filter((m) => m.countryCode === countryCode),
+    () =>
+      props.methods
+        .filter((m) => m.countryCode === countryCode)
+        // Le paiement en ligne (Chariow) d'abord : c'est le moyen par défaut hors Togo.
+        .sort((a, b) => (b.url ? 1 : 0) - (a.url ? 1 : 0)),
     [props.methods, countryCode],
   );
+
+  // Préselection du moyen par défaut : le paiement en ligne (Chariow) hors Togo.
+  // Le Togo garde le choix libre entre ses agents locaux ; un brouillon restauré
+  // (methodId encore valide) n'est jamais écrasé.
+  useEffect(() => {
+    if (props.confirmer) return;
+    const liste = props.methods.filter((m) => m.countryCode === countryCode);
+    if (!liste.length || liste.some((m) => m.id === methodId)) return;
+    const enLigne = liste.find((m) => m.url);
+    if (enLigne) setMethodId(enLigne.id);
+  }, [countryCode, methodId, props.methods, props.confirmer]);
 
   const quote = useMemo(
     () => (method && amountValue ? quoteDeposit(amountValue, mBigInt(method.feeFixed), method.feeBps, method.rate) : null),
@@ -232,7 +249,7 @@ export function DepositWizard(props: {
                         <span className="text-xs text-muted">{m.currency === "XOF" || m.currency === "XAF" ? "FCFA" : m.currency}</span>
                       </div>
                       <div className="mt-1 text-xs text-muted">
-                        {m.agentName} · {m.agentCity}{m.delay ? ` · ${m.delay}` : ""}
+                        {m.url ? "En ligne · carte bancaire ou mobile money" : <>{m.agentName} · {m.agentCity}{m.delay ? ` · ${m.delay}` : ""}</>}
                       </div>
                       <div className="mt-2 text-sm">
                         {q
@@ -261,25 +278,45 @@ export function DepositWizard(props: {
       {/* Étape 3 — Informations et instructions de paiement */}
       {step === 2 && method && (
         <section className="space-y-4" aria-label="Étape 3 : informations de paiement">
-          <h2 className="text-lg font-semibold text-ink">3 · Effectuez le transfert puis déclarez-le</h2>
-          <div className="rounded-xl bg-paper p-4 text-sm">
-            <dl className="divide-y divide-line/70">
-              <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Opérateur</dt><dd className="font-medium">{method.provider}</dd></div>
-              <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Bénéficiaire</dt><dd className="font-medium">{method.accountName}</dd></div>
-              <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Numéro / identifiant</dt><dd className="font-mono font-medium">{method.accountNumber}</dd></div>
-              <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Montant à envoyer</dt><dd className="font-bold tabular-nums">{fmt(amountValue!, method.currency)}</dd></div>
-              {method.delay && <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Délai indicatif</dt><dd>{method.delay}</dd></div>}
-            </dl>
-            {method.instructions && <p className="mt-2 rounded-lg bg-white px-3 py-2 text-xs text-muted">{method.instructions}</p>}
-          </div>
-          <p className="text-sm text-muted">
-            Indiquez la référence <span className="font-mono font-semibold text-ink">{props.userRef}</span> dans le motif du transfert si
-            votre opérateur le permet. Votre référence personnelle est la même pour tous vos dépôts.
-          </p>
+          <h2 className="text-lg font-semibold text-ink">3 · {method.url ? "Payez en ligne puis déclarez votre commande" : "Effectuez le transfert puis déclarez-le"}</h2>
+          {method.url ? (
+            <div className="rounded-xl bg-paper p-4 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="font-semibold text-ink">Paiement en ligne sécurisé via Chariow</span>
+                <span className="text-xs text-muted">{method.currency === "XOF" || method.currency === "XAF" ? "FCFA" : method.currency}</span>
+              </div>
+              <p className="mt-1 text-muted">
+                Cliquez sur le bouton ci-dessous : le paiement (carte bancaire ou mobile money) s&apos;effectue sur la page sécurisée de notre
+                partenaire Chariow. Revenez ensuite ici pour déclarer votre commande.
+              </p>
+              <div className="mt-3"><ChariowWidget /></div>
+              <p className="mt-3 rounded-lg bg-white px-3 py-2 text-xs text-muted">
+                Montant à payer : <strong className="tabular-nums">{fmt(amountValue!, method.currency)}</strong> — saisissez-le sur la page de
+                paiement si elle le demande.
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-paper p-4 text-sm">
+              <dl className="divide-y divide-line/70">
+                <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Opérateur</dt><dd className="font-medium">{method.provider}</dd></div>
+                <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Bénéficiaire</dt><dd className="font-medium">{method.accountName}</dd></div>
+                <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Numéro / identifiant</dt><dd className="font-mono font-medium">{method.accountNumber}</dd></div>
+                <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Montant à envoyer</dt><dd className="font-bold tabular-nums">{fmt(amountValue!, method.currency)}</dd></div>
+                {method.delay && <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Délai indicatif</dt><dd>{method.delay}</dd></div>}
+              </dl>
+              {method.instructions && <p className="mt-2 rounded-lg bg-white px-3 py-2 text-xs text-muted">{method.instructions}</p>}
+            </div>
+          )}
+          {!method.url && (
+            <p className="text-sm text-muted">
+              Indiquez la référence <span className="font-mono font-semibold text-ink">{props.userRef}</span> dans le motif du transfert si
+              votre opérateur le permet. Votre référence personnelle est la même pour tous vos dépôts.
+            </p>
+          )}
           <div>
-            <label htmlFor="dep-ref" className="label">Référence de la transaction (donnée par l&apos;opérateur)</label>
+            <label htmlFor="dep-ref" className="label">{method.url ? "Référence de votre commande Chariow (reçue après paiement)" : "Référence de la transaction (donnée par l'opérateur)"}</label>
             <input id="dep-ref" className="input" value={payerReference} onChange={(e) => setPayerReference(e.target.value)}
-              placeholder="Ex. MP251125.1432.A12345" minLength={4} required />
+              placeholder={method.url ? "Ex. CMD-251207-A123" : "Ex. MP251125.1432.A12345"} minLength={4} required />
             {payerReference.trim().length > 0 && payerReference.trim().length < 4 && <p className="mt-1 text-sm text-red-700">La référence doit compter au moins 4 caractères.</p>}
           </div>
           <div>
@@ -291,13 +328,15 @@ export function DepositWizard(props: {
               <label htmlFor="dep-proof" className="label">Capture du paiement (facultatif)</label>
               <input id="dep-proof" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm"
                 onChange={(e) => setProof(e.target.files?.[0] ?? null)} />
-              <p className="mt-1 text-xs text-muted">JPEG, PNG ou WebP, 4 Mo maximum. Une capture seule ne suffit jamais : l&apos;agent vérifie la réception réelle.</p>
+              <p className="mt-1 text-xs text-muted">JPEG, PNG ou WebP, 4 Mo maximum. Une capture seule ne suffit jamais : le paiement est vérifié avant crédit.</p>
               {proof && <p className="mt-1 text-xs text-muted">Fichier sélectionné : {proof.name} — il sera envoyé avec la déclaration.</p>}
             </div>
           )}
           <label className="flex items-start gap-3 text-sm">
             <input type="checkbox" className="mt-1 h-4 w-4" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
-            <span>J&apos;ai effectué le transfert vers les coordonnées ci-dessus. Je comprends que mon portefeuille sera crédité seulement après vérification.</span>
+            <span>{method.url
+              ? "J'ai effectué le paiement en ligne via Chariow. Je comprends que mon portefeuille sera crédité seulement après vérification par notre équipe."
+              : "J'ai effectué le transfert vers les coordonnées ci-dessus. Je comprends que mon portefeuille sera crédité seulement après vérification."}</span>
           </label>
           {state?.error && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -322,14 +361,14 @@ export function DepositWizard(props: {
               <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Taux appliqué (figé à l&apos;envoi)</dt><dd className="tabular-nums">1 {method.currency} = {method.rate} FCFA <span className="text-xs text-muted">({method.rateSource})</span></dd></div>
             )}
             <div className="flex justify-between gap-4 py-2 text-base"><dt className="font-semibold">Crédité après vérification</dt><dd className="font-bold tabular-nums text-ink">{fmt(quote.amountCredited, "XOF")}</dd></div>
-            <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Moyen de paiement</dt><dd className="font-medium">{method.provider} — {method.agentName} ({method.agentCity})</dd></div>
+            <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Moyen de paiement</dt><dd className="font-medium">{method.url ? method.provider : `${method.provider} — ${method.agentName} (${method.agentCity})`}</dd></div>
             <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Référence de transaction</dt><dd className="font-mono">{payerReference}</dd></div>
             {payerAccount && <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Compte émetteur</dt><dd className="font-mono">{payerAccount}</dd></div>}
             {proof && <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Justificatif</dt><dd>{proof.name}</dd></div>}
           </dl>
           <p className="text-sm text-muted">
             Après confirmation, une référence unique <strong>DEP-…</strong> est créée et votre demande devient visible dans votre historique.
-            Le crédit du portefeuille intervient après vérification effective du paiement par l&apos;agent.
+            Le crédit du portefeuille intervient après vérification effective du paiement par {method.url ? "notre équipe (paiement en ligne)" : "l'agent"}.
           </p>
           {state?.error && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
