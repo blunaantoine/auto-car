@@ -33,7 +33,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
             <nav aria-label="Informations" className="flex flex-col gap-2">
               <div className="text-xs font-semibold uppercase tracking-wide text-ink">Navigation</div>
-              <Link href="/comment-ca-marche" className="w-fit transition hover:text-accent">Comment ça marche</Link>
               <Link href="/risques" className="w-fit transition hover:text-accent">Risques et conditions</Link>
               <Link href="/vehicules" className="w-fit transition hover:text-accent">Catalogue des véhicules</Link>
             </nav>
