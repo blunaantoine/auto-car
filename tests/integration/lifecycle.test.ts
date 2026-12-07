@@ -101,13 +101,20 @@ describe("portefeuille et dépôts", () => {
 });
 
 describe("investissement", () => {
-  it("contrôle compte vérifié, minimum, solde et plafond restant", async () => {
+  it("contrôle compte actif (l'e-mail non vérifié n'est plus un blocage), minimum, solde et plafond restant", async () => {
     const op = await openOperation(admin);
+    // Un compte à e-mail non vérifié est pleinement utilisable : la vérification
+    // d'e-mail a été retirée (cahier des charges partie 1). Seuls les comptes
+    // suspendus ou désactivés sont refusés.
     const unverified = await makeUser("INVESTOR", false);
     const inv = await makeUser();
+    const suspended = await makeUser();
+    await prisma.user.update({ where: { id: suspended.id }, data: { status: "SUSPENDED" } });
+    await fund(finance, unverified.id, 10_000n);
     await fund(finance, inv.id, 20_000n);
     const base = { operationId: op.id, riskAccepted: true, termsVersion: "t" };
-    expect(await code(invest({ ...base, userId: unverified.id, amount: 5_000n, idempotencyKey: key() }))).toBe("ACCOUNT_NOT_AUTHORIZED");
+    expect(await code(invest({ ...base, userId: unverified.id, amount: 5_000n, idempotencyKey: key() }))).toBe("OK");
+    expect(await code(invest({ ...base, userId: suspended.id, amount: 5_000n, idempotencyKey: key() }))).toBe("ACCOUNT_NOT_AUTHORIZED");
     expect(await code(invest({ ...base, userId: inv.id, amount: 2_000n, idempotencyKey: key() }))).toBe("BELOW_MIN");
     expect(await code(invest({ ...base, userId: inv.id, amount: 30_000n, idempotencyKey: key() }))).toBe("INSUFFICIENT_FUNDS");
     expect(await code(invest({ ...base, userId: inv.id, amount: 5_000n, idempotencyKey: key(), riskAccepted: false }))).toBe("RISK_NOT_ACCEPTED");
