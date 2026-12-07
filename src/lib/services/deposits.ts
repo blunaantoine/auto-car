@@ -5,6 +5,9 @@
 //   → crédit immédiat si le montant est sous le seuil, sinon CONFIRMED_BY_AGENT puis validation financière
 //   → CREDITED (écriture au grand livre, idempotente).
 // Un dépôt en attente n'est jamais investissable. Une capture d'écran ne suffit jamais.
+//
+// Contournement back-office (§9) : un administrateur ou super-administrateur peut valider
+// (créditer) un dépôt sans attendre l'agent, après vérification de la réception hors plateforme.
 import { randomBytes } from "node:crypto";
 import type { Role } from "../domain/enums";
 import { blocksLogin } from "../domain/account-status";
@@ -218,6 +221,28 @@ export async function financeValidateDeposit(actor: Actor, depositId: string, no
     await tx.depositRequest.update({ where: { id: d.id }, data: { reviewNote: note?.trim() || null } });
     const t = await credit(tx, d, actor);
     await audit(tx, actor, { action: "deposit.finance_validate", entityType: "DepositRequest", entityId: d.id, after: { transaction: t.reference }, reason: note });
+    return t;
+  });
+}
+
+/** Validation back-office sans agent (§9) : un administrateur ou super-administrateur
+ *  crédite directement l'investisseur après avoir vérifié la réception réelle des fonds
+ *  hors plateforme (relevé opérateur, capture, confirmation directe). La responsabilité
+ *  de la vérification incombe au back-office ; la décision est tracée dans l'audit
+ *  (action deposit.admin_validate). Fonctionne depuis AWAITING_AGENT, CONFIRMED_BY_AGENT
+ *  ou DISPUTED ; idempotente (le crédit l'est par construction via sa clé de demande). */
+export async function adminValidateDeposit(actor: Actor, depositId: string, note?: string) {
+  requirePermission(actor, "deposits.validate");
+  if (!note?.trim()) throw new DomainError("REASON_REQUIRED", "Une note de vérification est obligatoire pour valider sans l'agent.");
+  return inTransaction(async (tx) => {
+    const d = await lockDeposit(tx, depositId);
+    if (d.status === "CREDITED") throw new DomainError("ALREADY_PROCESSED", "Ce dépôt est déjà crédité.");
+    if (d.status !== "AWAITING_AGENT" && d.status !== "CONFIRMED_BY_AGENT" && d.status !== "DISPUTED")
+      throw new DomainError("ALREADY_PROCESSED", "Cette demande ne peut plus être validée.");
+    if (d.expiresAt < new Date()) throw new DomainError("EXPIRED", "Cette demande a expiré.");
+    await tx.depositRequest.update({ where: { id: d.id }, data: { reviewNote: note?.trim() || null } });
+    const t = await credit(tx, d, actor);
+    await audit(tx, actor, { action: "deposit.admin_validate", entityType: "DepositRequest", entityId: d.id, after: { transaction: t.reference }, reason: note });
     return t;
   });
 }

@@ -8,6 +8,7 @@ import { DomainError } from "@/lib/errors";
 import { parseMoney } from "@/lib/money";
 import { addExchangeRate, addPaymentMethod, createAgent, setPaymentMethodActive, updateAgent } from "@/lib/services/agents";
 import {
+  adminValidateDeposit,
   agentConfirmDeposit,
   agentRejectDeposit,
   cancelDeposit,
@@ -116,6 +117,22 @@ export async function financeDepositAction(_: ActionState, fd: FormData): Promis
     else throw new DomainError("INVALID", "Décision inconnue.");
     revalidatePath("/admin/depots");
     target = `/admin/depots?filtre=${str(fd, "filtre") || "a-valider"}&resultat=${decision.toLowerCase()}`;
+  });
+  if (target) redirect(target);
+  return res;
+}
+
+// ─────────────────────────── Validation sans agent (admin / super-admin) ───────────────────────────
+
+// Contournement §9 : un administrateur ou super-administrateur vérifie la réception
+// hors plateforme et crédite directement l'investisseur, sans attendre l'agent local.
+export async function adminValidateDepositAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  let target: string | null = null;
+  const res = await runAction(async () => {
+    const actor = await requireActor("deposits.validate");
+    await adminValidateDeposit(actor, str(fd, "depositId"), str(fd, "note"));
+    revalidatePath("/admin/depots");
+    target = `/admin/depots?filtre=credites&resultat=validate`;
   });
   if (target) redirect(target);
   return res;

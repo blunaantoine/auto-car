@@ -26,6 +26,10 @@ export const PERMISSIONS = {
   "agent.access": ["AGENT"],
   "agents.manage": ["ADMIN", "SUPER_ADMIN"],
   "deposits.review": ["FINANCE", "SUPER_ADMIN"],
+  // valider (créditer) un dépôt sans attendre la confirmation de l'agent (§9) :
+  // l'administrateur ou super-administrateur vérifie la réception hors plateforme
+  // et crédite directement l'investisseur. Contournement back-office tracé dans l'audit.
+  "deposits.validate": ["ADMIN", "SUPER_ADMIN"],
   "rates.manage": ["FINANCE", "SUPER_ADMIN"],
 } as const satisfies Record<string, readonly Role[]>;
 
