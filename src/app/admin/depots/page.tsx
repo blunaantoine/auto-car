@@ -9,7 +9,7 @@ import { formatMoney } from "@/lib/money";
 import { expireStaleDeposits } from "@/lib/services/deposits";
 import { getSetting } from "@/lib/services/settings";
 import { PROOF_BUCKET, signedUrl } from "@/lib/storage";
-import { financeConfirmDepositAction, financeDepositAction } from "@/app/actions/deposits";
+import { adminValidateDepositAction, financeConfirmDepositAction, financeDepositAction } from "@/app/actions/deposits";
 import { ActionForm } from "@/components/action-form";
 import { Badge, Empty, Notice, PageHeader } from "@/components/ui";
 
@@ -78,6 +78,7 @@ export default async function Deposits({ searchParams }: { searchParams: Promise
   const proofs = new Map<string, string | null>();
   for (const d of deposits) if (d.proofPath) proofs.set(d.id, await signedUrl(PROOF_BUCKET, d.proofPath));
   const review = can(actor.role, "deposits.review");
+  const canValidate = can(actor.role, "deposits.validate");
 
   return (
     <>
@@ -163,6 +164,19 @@ export default async function Deposits({ searchParams }: { searchParams: Promise
                   <input name="agentReference" required className="input max-w-sm py-1.5" placeholder="Référence de la commande Chariow vérifiée sur le tableau de bord" />
                   <input name="note" className="input max-w-xs py-1.5" placeholder="Note (facultatif)" />
                   <button className="btn-accent px-3 py-1.5">Confirmer la réception (paiement en ligne)</button>
+                </ActionForm>
+              )}
+              {/* Contournement §9 : un admin ou super-admin peut créditer sans attendre l'agent,
+                  après vérification de la réception hors plateforme. Affiché pour les dépôts
+                  encore chez l'agent (AWAITING_AGENT), ainsi que pour CONFIRMED_BY_AGENT / DISPUTED
+                  lorsque l'acteur n'a pas la permission deposits.review (sinon le bouton
+                  « Valider et créditer » ci-dessus suffit et on évite un doublon). */}
+              {canValidate && ["AWAITING_AGENT", "CONFIRMED_BY_AGENT", "DISPUTED"].includes(d.status) && (d.status === "AWAITING_AGENT" || !review) && (
+                <ActionForm action={adminValidateDepositAction} className="mt-3 flex flex-wrap items-end gap-2 border-t border-line/70 pt-3">
+                  <input type="hidden" name="depositId" value={d.id} />
+                  <input type="hidden" name="filtre" value={filtre} />
+                  <input name="note" required className="input max-w-sm py-1.5" placeholder="Note de vérification (réception confirmée hors agent) — obligatoire" />
+                  <button className="btn-accent px-3 py-1.5">Valider sans l&apos;agent</button>
                 </ActionForm>
               )}
             </article>

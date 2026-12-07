@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
 import { addExchangeRate, addPaymentMethod, createAgent, depositAgents } from "@/lib/services/agents";
 import {
+  adminValidateDeposit,
   agentConfirmDeposit,
   agentRejectDeposit,
   cancelDeposit,
@@ -165,6 +166,57 @@ describe("parcours de dépôt", () => {
   it("le grand livre reste équilibré", async () => {
     const d = await submit();
     await agentConfirmDeposit(agentActor, d.id, "REF-R");
+    const all = await prisma.ledgerEntry.aggregate({ _sum: { amount: true } });
+    expect(all._sum.amount).toBe(0n);
+  });
+});
+
+describe("validation back-office sans agent (§9)", () => {
+  it("un administrateur crédite un dépôt en attente d'agent, sans intervention de l'agent", async () => {
+    const d = await submit();
+    await adminValidateDeposit(admin, d.id, "Réception vérifiée sur le relevé opérateur");
+    expect(await walletBalance(investor.id)).toBe(99_990n);
+    // Idempotent : une seconde tentative échoue (déjà crédité).
+    expect(await code(adminValidateDeposit(admin, d.id, "x"))).toBe("ALREADY_PROCESSED");
+    expect(await walletBalance(investor.id)).toBe(99_990n);
+  });
+
+  it("un super-administrateur peut valider sans l'agent, même au-delà du seuil", async () => {
+    await updateSetting(superAdmin, "DEPOSIT_REVIEW_THRESHOLD", "50000", "test");
+    const d = await submit();
+    await adminValidateDeposit(superAdmin, d.id, "Vérifié hors plateforme");
+    expect(await walletBalance(investor.id)).toBe(99_990n);
+  });
+
+  it("un responsable financier ne peut pas valider sans l'agent (quatre yeux conservés)", async () => {
+    const d = await submit();
+    expect(await code(adminValidateDeposit(finance, d.id, "x"))).toBe("FORBIDDEN");
+  });
+
+  it("un agent ne peut pas valider sans l'agent", async () => {
+    const d = await submit();
+    expect(await code(adminValidateDeposit(agentActor, d.id, "x"))).toBe("FORBIDDEN");
+  });
+
+  it("un investisseur ne peut pas valider sans l'agent", async () => {
+    const d = await submit();
+    expect(await code(adminValidateDeposit(investor, d.id, "x"))).toBe("FORBIDDEN");
+  });
+
+  it("une note de vérification est obligatoire", async () => {
+    const d = await submit();
+    expect(await code(adminValidateDeposit(admin, d.id, "   "))).toBe("REASON_REQUIRED");
+  });
+
+  it("un dépôt expiré ne peut pas être validé sans l'agent", async () => {
+    const d = await submit();
+    await prisma.depositRequest.update({ where: { id: d.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect(await code(adminValidateDeposit(admin, d.id, "x"))).toBe("EXPIRED");
+  });
+
+  it("le grand livre reste équilibré après une validation sans agent", async () => {
+    const d = await submit();
+    await adminValidateDeposit(admin, d.id, "Vérifié");
     const all = await prisma.ledgerEntry.aggregate({ _sum: { amount: true } });
     expect(all._sum.amount).toBe(0n);
   });
