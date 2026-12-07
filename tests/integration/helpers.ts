@@ -21,6 +21,7 @@ const TABLES_IN_DELETE_ORDER = [
   "Operation",
   "Vehicle",
   "DepositRequest",
+  "PulseDelivery",
   "WithdrawalRequest",
   "AgentPaymentMethod",
   "Agent",

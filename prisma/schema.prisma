@@ -412,6 +412,23 @@ model AgentPaymentMethod {
   @@index([agentId])
 }
 
+/// Livraisons des événements Chariow (« Pulse ») — idempotence : une même
+/// livraison (x-pulse-delivery-id stable entre tentatives) n'est jamais
+/// retraitée ; le statut HTTP de la première réponse est rejoué pour un doublon.
+model PulseDelivery {
+  id          String   @id @default(cuid())
+  deliveryId  String   @unique // x-pulse-delivery-id (64 caractères max.)
+  event       String
+  saleId      String? // sale.id Chariow (« sal_… » / « test_sale_… »)
+  email       String?
+  product     String?
+  status      Int // code HTTP renvoyé à Chariow
+  message     String
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
 /// Taux de conversion vers la devise de référence (XOF). Jamais modifiés : on ajoute un nouveau taux.
 model ExchangeRate {
   id          String   @id @default(cuid())

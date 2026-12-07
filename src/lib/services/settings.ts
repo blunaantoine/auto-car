@@ -15,6 +15,9 @@ export const SETTING_DEFAULTS = {
   DEPOSIT_REVIEW_THRESHOLD: "500000",
   // délai après lequel une demande de dépôt non traitée par l'agent expire
   DEPOSIT_EXPIRY_HOURS: "72",
+  // secret du Pulse Chariow (Automation → Pulses) : vérifie la signature HMAC-SHA256
+  // de chaque livraison. Valeur vide = webhook désactivé (401 pour tout appel).
+  CHARIOW_PULSE_SECRET: "",
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
@@ -43,6 +46,8 @@ export async function updateSetting(actor: Actor, key: SettingKey, value: string
     throw new DomainError("INVALID", "Règle de perte inconnue.");
   if (["MIN_DEPOSIT", "MIN_INVESTMENT", "MIN_WITHDRAWAL", "DEPOSIT_REVIEW_THRESHOLD", "DEPOSIT_EXPIRY_HOURS"].includes(key) && !/^\d+$/.test(value))
     throw new DomainError("INVALID", "Montant invalide.");
+  if (key === "CHARIOW_PULSE_SECRET" && value && !/^[A-Za-z0-9_\-]{16,128}$/.test(value))
+    throw new DomainError("INVALID", "Le secret du Pulse doit contenir 16 à 128 caractères (lettres, chiffres, tirets).");
   await prisma.$transaction(async (tx) => {
     const before = await getSetting(key, tx);
     await tx.setting.upsert({ where: { key }, update: { value }, create: { key, value } });

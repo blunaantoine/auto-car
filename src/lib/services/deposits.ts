@@ -257,3 +257,32 @@ export async function cancelDeposit(userId: string, depositId: string) {
     await audit(tx, { id: userId, role: "INVESTOR" }, { action: "deposit.cancel", entityType: "DepositRequest", entityId: d.id });
   });
 }
+
+/** Confirmation automatique d'un paiement en ligne (Pulse Chariow) : la vente a
+ *  été vérifiée par signature HMAC — elle est confirmée au nom de l'agent système
+ *  Chariow, sans transaction imbriquée (appelée depuis la transaction du Pulse).
+ *  Retourne « CREDITED » (sous le seuil) ou « CONFIRMED_BY_AGENT » (au-delà). */
+export async function confirmOnlineDeposit(
+  tx: Tx,
+  depositId: string,
+  saleReference: string,
+  note: string,
+): Promise<"CREDITED" | "CONFIRMED_BY_AGENT" | "ALREADY_PROCESSED"> {
+  const threshold = BigInt(await getSetting("DEPOSIT_REVIEW_THRESHOLD", tx));
+  const d = await lockDeposit(tx, depositId);
+  if (d.status !== "AWAITING_AGENT") return "ALREADY_PROCESSED";
+  if (d.expiresAt < new Date()) throw new DomainError("EXPIRED", "Cette demande a expiré.");
+  await tx.depositRequest.update({
+    where: { id: d.id },
+    data: { status: "CONFIRMED_BY_AGENT", confirmedAt: new Date(), confirmedById: d.agent.userId, agentReference: saleReference, agentNote: note },
+  });
+  await audit(tx, { id: d.agent.userId, role: "AGENT" }, { action: "deposit.online_confirm", entityType: "DepositRequest", entityId: d.id, after: { saleReference, amountCredited: d.amountCredited } });
+  if (d.amountCredited <= threshold) {
+    await credit(tx, { ...d, status: "CONFIRMED_BY_AGENT" }, { id: d.agent.userId, role: "AGENT" });
+    return "CREDITED";
+  }
+  const financeUsers = await tx.user.findMany({ where: { role: { in: ["FINANCE", "SUPER_ADMIN"] }, status: "ACTIVE" }, select: { id: true } });
+  for (const f of financeUsers)
+    await notify(tx, f.id, "Dépôt à valider", `${d.reference} : ${formatMoney(d.amountCredited)} payé en ligne (Chariow), au-delà du seuil.`, "/admin/depots");
+  return "CONFIRMED_BY_AGENT";
+}

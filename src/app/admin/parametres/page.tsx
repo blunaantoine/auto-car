@@ -33,6 +33,7 @@ export default async function SettingsPage() {
             ["Version des conditions", settings.TERMS_VERSION],
             ["Seuil de validation financière des dépôts", formatMoney(settings.DEPOSIT_REVIEW_THRESHOLD)],
             ["Expiration d'une demande de dépôt", `${settings.DEPOSIT_EXPIRY_HOURS} h`],
+            ["Webhook Chariow (Pulse)", <Badge key="cw" tone={settings.CHARIOW_PULSE_SECRET ? "success" : "warning"}>{settings.CHARIOW_PULSE_SECRET ? "Configuré" : "Non configuré"}</Badge>],
           ]} />
           {settings.LOSS_RULE === "UNSET" && <div className="mt-4"><Notice tone="warning">Aucune règle de perte approuvée : la clôture d&apos;une opération déficitaire est bloquée.</Notice></div>}
           {canEdit ? (
@@ -47,6 +48,7 @@ export default async function SettingsPage() {
                     <option value="TERMS_VERSION">Version des conditions</option>
                     <option value="DEPOSIT_REVIEW_THRESHOLD">Seuil de validation des dépôts (FCFA)</option>
                     <option value="DEPOSIT_EXPIRY_HOURS">Expiration des demandes de dépôt (heures)</option>
+                    <option value="CHARIOW_PULSE_SECRET">Secret du Pulse Chariow (webhook paiements)</option>
                   </select>
                 </div>
                 <Field label="Valeur" name="value" required list="loss-rules" />
