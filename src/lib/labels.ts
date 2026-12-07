@@ -1,4 +1,4 @@
-import type { ExpenseCategory, ExpenseStatus, LedgerTransactionType, SettlementStatus, WithdrawalStatus } from "./domain/enums";
+import type { ExpenseCategory, ExpenseStatus, LedgerTransactionType, SettlementStatus } from "./domain/enums";
 
 export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   ACQUISITION: "Acquisition",
@@ -36,12 +36,9 @@ export const SETTLEMENT_STATUS_LABELS: Record<SettlementStatus, string> = {
   CLAIMED: "Crédité",
 };
 
-export const WITHDRAWAL_STATUS_LABELS: Record<WithdrawalStatus, string> = {
-  PENDING: "En attente",
-  COMPLETED: "Payé",
-  REJECTED: "Refusé",
-  CANCELLED: "Annulé",
-};
+// Libellés de retrait : source unique = machine à états du domaine (6 statuts).
+export { WITHDRAWAL_STATUS_LABELS, WITHDRAWAL_STATUS_SHORT } from "./domain/withdrawal-status";
+export { USER_STATUS_LABELS } from "./domain/account-status";
 
 export const formatDate = (d: Date | string | null | undefined) =>
   d ? new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date(d)) : "—";

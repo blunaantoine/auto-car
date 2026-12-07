@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Retrait" };
 
 const tone = (s: WithdrawalStatus) =>
-  s === "COMPLETED" ? "success" : s === "REJECTED" ? "danger" : s === "CANCELLED" ? "neutral" : "warning";
+  s === "COMPLETED" ? "success" : s === "REJECTED" || s === "FAILED" ? "danger" : s === "CANCELLED" ? "neutral" : "warning";
 
 export default async function WithdrawalPage() {
   const user = await requireUser();
@@ -95,6 +95,7 @@ export default async function WithdrawalPage() {
                       <td>
                         <Badge tone={tone(w.status as WithdrawalStatus)}>{WITHDRAWAL_STATUS_LABELS[w.status as keyof typeof WITHDRAWAL_STATUS_LABELS]}</Badge>
                         {w.rejectReason && <div className="mt-1 text-xs text-red-700">{w.rejectReason}</div>}
+                        {w.status === "APPROVED" && <div className="mt-1 text-xs text-muted">Approuvé : transfert en préparation.</div>}
                         {w.payoutReference && <div className="mt-1 text-xs text-muted">Transfert {w.payoutReference}</div>}
                       </td>
                       <td>

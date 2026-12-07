@@ -1,6 +1,6 @@
 // Inscription, connexion et sessions — CDC §5.
 // La vérification d'adresse e-mail a été retirée : les comptes sont actifs dès l'inscription.
-import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { VerificationPurpose } from "../domain/enums";
 import { inTransaction, prisma } from "../db";
@@ -9,6 +9,7 @@ import { getUserWallet } from "../ledger/ledger";
 import { audit } from "./audit";
 import { requirePermission, type Actor } from "./types";
 import { can } from "../auth/permissions";
+import { isSettableStatus, type SettableStatus } from "../domain/account-status";
 import type { Role } from "../domain/enums";
 
 let dummyHash: string | null = null;
@@ -16,7 +17,6 @@ const getDummyHash = () => (dummyHash ??= bcrypt.hashSync("interglobe-dummy-pass
 
 export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 jours
 const CODE_TTL_MS = 1000 * 60 * 15;
-const MAX_CODE_ATTEMPTS = 5;
 const LOGIN_WINDOW_MS = 1000 * 60 * 15;
 const MAX_LOGIN_FAILURES = 5;
 
@@ -83,30 +83,6 @@ export async function issueCode(userId: string, purpose: VerificationPurpose): P
   if (process.env.NODE_ENV !== "test") console.info(`[verification] ${purpose} code pour ${userId} : ${code}`);
 }
 
-export async function verifyEmail(userId: string, code: string) {
-  const record = await prisma.verificationCode.findFirst({
-    where: { userId, purpose: "EMAIL", usedAt: null },
-    orderBy: { createdAt: "desc" },
-  });
-  if (!record || record.expiresAt < new Date()) throw new DomainError("CODE_EXPIRED", "Code expiré : demandez-en un nouveau.");
-  if (record.attempts >= MAX_CODE_ATTEMPTS) throw new DomainError("CODE_LOCKED", "Trop d'essais : demandez un nouveau code.");
-  const expected = Buffer.from(record.codeHash);
-  const given = Buffer.from(sha256(`${userId}:${code.trim()}`));
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
-    await prisma.verificationCode.update({ where: { id: record.id }, data: { attempts: { increment: 1 } } });
-    throw new DomainError("CODE_INVALID", "Code incorrect.");
-  }
-  await inTransaction(async (tx) => {
-    await tx.verificationCode.update({ where: { id: record.id }, data: { usedAt: new Date() } });
-    const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-    await tx.user.update({
-      where: { id: userId },
-      data: { emailVerifiedAt: new Date(), status: user.status === "PENDING_VERIFICATION" ? "ACTIVE" : user.status },
-    });
-    await audit(tx, { id: userId, role: user.role as Role }, { action: "user.verify_email", entityType: "User", entityId: userId });
-  });
-}
-
 export async function login(emailRaw: string, password: string, meta: { ip?: string | null; userAgent?: string | null }) {
   const email = emailRaw.trim().toLowerCase();
   const since = new Date(Date.now() - LOGIN_WINDOW_MS);
@@ -119,19 +95,37 @@ export async function login(emailRaw: string, password: string, meta: { ip?: str
   const ok = await bcrypt.compare(password, user?.passwordHash ?? getDummyHash());
   await prisma.loginEvent.create({ data: { email, userId: user?.id, success: ok && !!user, ip: meta.ip, userAgent: meta.userAgent } });
   if (!user || !ok) throw new DomainError("BAD_CREDENTIALS", "Adresse e-mail ou mot de passe incorrect.");
-  if (user.status === "SUSPENDED") throw new DomainError("SUSPENDED", "Ce compte est suspendu. Contactez l'assistance.");
+  // L'absence de vérification d'e-mail n'empêche JAMAIS la connexion : seuls les
+  // comptes suspendus ou désactivés sont refusés, avec un message explicite.
+  if (user.status === "SUSPENDED")
+    throw new DomainError("SUSPENDED", `Ce compte est suspendu${user.suspendedReason ? ` — motif : ${user.suspendedReason}` : ""}. Contactez l'assistance pour le réactiver.`);
+  if (user.status === "DISABLED")
+    throw new DomainError("DISABLED", `Ce compte est désactivé${user.suspendedReason ? ` — motif : ${user.suspendedReason}` : ""}. Contactez l'assistance.`);
+
+  // Anciens comptes restés « en attente de vérification » : la vérification par
+  // e-mail ayant été retirée, la connexion les active automatiquement (une seule fois).
+  let effective = user;
+  if (user.status === "PENDING_VERIFICATION") {
+    effective = await inTransaction(async (tx) => {
+      const u = await tx.user.update({ where: { id: user.id }, data: { status: "ACTIVE" } });
+      await audit(tx, { id: user.id, role: user.role as Role }, { action: "user.auto_activate", entityType: "User", entityId: user.id, before: { status: user.status }, after: { status: "ACTIVE" } });
+      return u;
+    });
+  }
 
   const token = randomBytes(32).toString("base64url");
   await prisma.session.create({
     data: { tokenHash: sha256(token), userId: user.id, expiresAt: new Date(Date.now() + SESSION_TTL_MS), ip: meta.ip, userAgent: meta.userAgent },
   });
-  return { user, token };
+  return { user: effective, token };
 }
 
 export async function getUserBySessionToken(token: string) {
   const session = await prisma.session.findUnique({ where: { tokenHash: sha256(token) }, include: { user: true } });
   if (!session || session.expiresAt < new Date()) return null;
-  if (session.user.status === "SUSPENDED") return null;
+  // Seuls les comptes suspendus ou désactivés perdent l'accès — jamais un
+  // compte dont l'adresse e-mail n'est pas vérifiée.
+  if (session.user.status === "SUSPENDED" || session.user.status === "DISABLED") return null;
   return session.user;
 }
 
@@ -146,19 +140,28 @@ export async function logoutAll(userId: string) {
 export async function setUserStatus(
   actor: Actor,
   userId: string,
-  status: "ACTIVE" | "SUSPENDED",
+  status: SettableStatus,
   reason: string,
 ) {
   requirePermission(actor, "users.manage");
+  if (!isSettableStatus(status)) throw new DomainError("INVALID", "Statut inconnu.");
   if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
   if (actor.id === userId) throw new DomainError("SELF", "Vous ne pouvez pas modifier votre propre statut.");
   await inTransaction(async (tx) => {
     const u = await tx.user.findUnique({ where: { id: userId } });
     if (!u) throw new DomainError("NOT_FOUND", "Utilisateur introuvable.");
     assertCanManage(actor, u.role as Role);
-    await tx.user.update({ where: { id: userId }, data: { status, suspendedReason: status === "SUSPENDED" ? reason : null } });
-    if (status === "SUSPENDED") await tx.session.deleteMany({ where: { userId } });
-    await audit(tx, actor, { action: `user.${status.toLowerCase()}`, entityType: "User", entityId: userId, before: { status: u.status }, after: { status }, reason });
+    // La vérification de l'adresse e-mail n'intervient JAMAIS dans cette
+    // décision : un compte à e-mail non vérifié peut être actif, suspendu ou
+    // désactivé indépendamment.
+    await tx.user.update({
+      where: { id: userId },
+      data: { status, suspendedReason: status === "ACTIVE" ? null : reason },
+    });
+    // Suspendu ou désactivé : toutes les sessions du compte sont fermées.
+    if (status !== "ACTIVE") await tx.session.deleteMany({ where: { userId } });
+    const action = status === "ACTIVE" ? "user.activate" : status === "SUSPENDED" ? "user.suspend" : "user.disable";
+    await audit(tx, actor, { action, entityType: "User", entityId: userId, before: { status: u.status }, after: { status }, reason });
   });
 }
 
@@ -204,22 +207,7 @@ export async function updateUserProfile(actor: Actor, userId: string, input: Pro
   });
 }
 
-/** Validation manuelle du compte (ex. code non reçu), après vérification par l'assistance. */
-export async function markEmailVerified(actor: Actor, userId: string, reason: string) {
-  requirePermission(actor, "users.manage");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
-  await inTransaction(async (tx) => {
-    const u = await tx.user.findUnique({ where: { id: userId } });
-    if (!u) throw new DomainError("NOT_FOUND", "Utilisateur introuvable.");
-    assertCanManage(actor, u.role as Role);
-    if (u.emailVerifiedAt) throw new DomainError("ALREADY", "Ce compte est déjà vérifié.");
-    await tx.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date(), status: u.status === "PENDING_VERIFICATION" ? "ACTIVE" : u.status } });
-    await audit(tx, actor, { action: "user.verify_manual", entityType: "User", entityId: userId, reason });
-  });
-}
-
-/**
- * Réinitialisation du mot de passe par un super administrateur : génère un mot de passe
+/** Réinitialisation du mot de passe par un super administrateur : génère un mot de passe
  * temporaire (affiché une seule fois), ferme toutes les sessions du compte.
  */
 export async function adminResetPassword(actor: Actor, userId: string, reason: string): Promise<string> {

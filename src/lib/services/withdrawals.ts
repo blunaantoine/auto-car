@@ -1,12 +1,19 @@
 // Retraits des fonds vers Mobile Money — demande investisseur, traitement back-office.
 //
-// Cycle : l'investisseur demande un retrait → PENDING (le montant est débité de son
-// portefeuille dès la demande : c'est une réservation, il ne peut plus être investi)
-//   → le back-office marque le transfert comme effectué (COMPLETED, avec la référence
-//     de l'opérateur) ou le rejette avec motif → écriture inverse, montant recrédité ;
-//   → l'investisseur peut aussi annuler une demande encore en attente → écriture inverse.
-// Le grand livre reste immuable : aucun rejet ne supprime d'écriture, tout passe par REVERSAL.
+// Cycle complet (machine à états dans src/lib/domain/withdrawal-status.ts) :
+//   PENDING (montant DÉBITÉ = RÉSERVÉ dès la demande : il ne peut plus être investi)
+//     → APPROVED : l'administration approuve et prépare le transfert (montant toujours réservé)
+//     → COMPLETED : paiement effectué, avec la référence opérateur — définitif ;
+//     → FAILED depuis APPROVED : échec de paiement → écriture inverse, montant recrédité ;
+//     → REJECTED : refus avec motif → écriture inverse, montant recrédité ;
+//     → CANCELLED : annulation par l'investisseur → écriture inverse.
+// Le grand livre reste immuable : aucune sortie ne supprime d'écriture, tout passe par REVERSAL.
+// Un retrait ne peut jamais être débité ni payé deux fois : le débit est lié à la demande
+// (clé d'idempotence unique) et chaque transition vérifie l'état courant.
 import type { Role } from "../domain/enums";
+import type { WithdrawalStatus } from "../domain/enums";
+import { canTransit } from "../domain/withdrawal-status";
+import { blocksLogin } from "../domain/account-status";
 import { randomBytes } from "node:crypto";
 import type { WithdrawalRequest } from "@prisma/client";
 import { inTransaction, type Tx } from "../db";
@@ -72,7 +79,8 @@ export async function requestWithdrawal(
   return inTransaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user) throw new DomainError("NOT_FOUND", "Utilisateur introuvable.");
-    if (user.status === "SUSPENDED") throw new DomainError("SUSPENDED", "Votre compte est suspendu : retrait impossible.");
+    if (blocksLogin(user.status))
+      throw new DomainError("SUSPENDED", "Votre compte est suspendu ou désactivé : retrait impossible. Contactez l'assistance.");
     const min = BigInt(await getSetting("MIN_WITHDRAWAL", tx));
     if (input.amount < min) throw new DomainError("BELOW_MIN", `Le retrait minimum est de ${formatMoney(min)}.`);
 
@@ -150,46 +158,88 @@ export async function cancelWithdrawal(userId: string, requestId: string): Promi
   });
 }
 
-/** Traitement back-office : transfert effectué (COMPLETED) ou refus avec recrédit (REJECTED). */
-export async function reviewWithdrawal(
+// ───────────────────── Traitement back-office (décisions séparées) ─────────────────────
+
+/** Charge la demande et vérifie que la transition demandée est autorisée. */
+async function loadForTransition(tx: Tx, requestId: string, to: WithdrawalStatus) {
+  const r = await tx.withdrawalRequest.findUnique({ where: { id: requestId }, include: { user: true } });
+  if (!r) throw new DomainError("NOT_FOUND", "Demande introuvable.");
+  if (!canTransit(r.status, to))
+    throw new DomainError("ALREADY_PROCESSED", `Transition impossible : cette demande est « ${r.status} », elle a déjà été traitée ou ne peut plus passer à « ${to} ».`);
+  if (to === "FAILED" || to === "COMPLETED") {
+    // La sortie de réservation exige un débit connu et non déjà annulé.
+    if (!r.debitTransactionId) throw new DomainError("INVALID", "État incohérent de la demande : aucun débit de réservation.");
+  }
+  return r;
+}
+
+/** Approuver une demande en attente : le transfert est pris en charge, le montant reste réservé. */
+export async function approveWithdrawal(actor: Actor, requestId: string, note?: string): Promise<void> {
+  requirePermission(actor, "withdrawals.review");
+  await inTransaction(async (tx) => {
+    const r = await loadForTransition(tx, requestId, "APPROVED");
+    await tx.withdrawalRequest.update({
+      where: { id: r.id },
+      data: { status: "APPROVED", approvedById: actor.id, approvedAt: new Date() },
+    });
+    await audit(tx, actor, {
+      action: "withdrawal.approve",
+      entityType: "WithdrawalRequest",
+      entityId: r.id,
+      before: { status: r.status },
+      after: { status: "APPROVED" },
+      reason: note?.trim() || null,
+    });
+    await notify(
+      tx,
+      r.userId,
+      "Retrait approuvé",
+      `${r.reference} : votre retrait de ${formatMoney(r.amount)} vers ${r.provider} est approuvé. Le transfert est en préparation — vous recevrez une confirmation dès l'envoi.`,
+      "/espace/retrait",
+    );
+  });
+}
+
+/** Paiement effectué : définitif, avec la référence du transfert donnée par l'opérateur. */
+export async function markWithdrawalPaid(
   actor: Actor,
   requestId: string,
-  decision: "COMPLETED" | "REJECTED",
   payoutReference: string | null,
-  reason: string,
-): Promise<"COMPLETED" | "REJECTED"> {
+): Promise<"COMPLETED"> {
   requirePermission(actor, "withdrawals.review");
   return inTransaction(async (tx) => {
-    const r = await tx.withdrawalRequest.findUnique({ where: { id: requestId }, include: { user: true } });
-    if (!r) throw new DomainError("NOT_FOUND", "Demande introuvable.");
-    if (r.status !== "PENDING") throw new DomainError("ALREADY_PROCESSED", "Cette demande a déjà été traitée.");
+    const r = await loadForTransition(tx, requestId, "COMPLETED");
+    const ref = payoutReference?.trim();
+    if (!ref) throw new DomainError("REFERENCE_REQUIRED", "La référence du transfert donné par l'opérateur est obligatoire.");
+    await tx.withdrawalRequest.update({
+      where: { id: r.id },
+      data: { status: "COMPLETED", processedById: actor.id, processedAt: new Date(), payoutReference: ref },
+    });
+    await audit(tx, actor, {
+      action: "withdrawal.complete",
+      entityType: "WithdrawalRequest",
+      entityId: r.id,
+      before: { status: r.status },
+      after: { status: "COMPLETED", payoutReference: ref },
+    });
+    await notify(
+      tx,
+      r.userId,
+      "Retrait effectué",
+      `${formatMoney(r.amount)} ont été envoyés vers ${r.provider} — réf. ${ref} (${r.reference}).`,
+      "/espace/retrait",
+    );
+    return "COMPLETED" as const;
+  });
+}
 
-    if (decision === "COMPLETED") {
-      const ref = payoutReference?.trim();
-      if (!ref) throw new DomainError("REFERENCE_REQUIRED", "La référence du transfert donné par l'opérateur est obligatoire.");
-      await tx.withdrawalRequest.update({
-        where: { id: r.id },
-        data: { status: "COMPLETED", processedById: actor.id, processedAt: new Date(), payoutReference: ref },
-      });
-      await audit(tx, actor, {
-        action: "withdrawal.complete",
-        entityType: "WithdrawalRequest",
-        entityId: r.id,
-        after: { status: "COMPLETED", payoutReference: ref },
-      });
-      await notify(
-        tx,
-        r.userId,
-        "Retrait effectué",
-        `${formatMoney(r.amount)} ont été envoyés vers ${r.provider} — réf. ${ref} (${r.reference}).`,
-        "/espace/retrait",
-      );
-      return "COMPLETED" as const;
-    }
-
-    if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Indiquez le motif du rejet.");
-    if (!r.debitTransactionId) throw new DomainError("INVALID", "État incohérent de la demande.");
-    await reverseTransaction(tx, r.debitTransactionId, `Retrait ${r.reference} rejeté — ${reason.trim()}`, actor.id);
+/** Refus avec motif obligatoire : la réservation est libérée par écriture inverse. */
+export async function rejectWithdrawal(actor: Actor, requestId: string, reason: string): Promise<"REJECTED"> {
+  requirePermission(actor, "withdrawals.review");
+  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Indiquez le motif du refus.");
+  return inTransaction(async (tx) => {
+    const r = await loadForTransition(tx, requestId, "REJECTED");
+    await reverseTransaction(tx, r.debitTransactionId!, `Retrait ${r.reference} refusé — ${reason.trim()}`, actor.id);
     await tx.withdrawalRequest.update({
       where: { id: r.id },
       data: { status: "REJECTED", processedById: actor.id, processedAt: new Date(), rejectReason: reason.trim() },
@@ -198,16 +248,47 @@ export async function reviewWithdrawal(
       action: "withdrawal.reject",
       entityType: "WithdrawalRequest",
       entityId: r.id,
+      before: { status: r.status },
       after: { status: "REJECTED" },
       reason: reason.trim(),
     });
     await notify(
       tx,
       r.userId,
-      "Retrait rejeté",
+      "Retrait refusé",
       `${r.reference} : ${reason.trim()} Le montant réservé a été recrédité sur votre portefeuille.`,
       "/espace/retrait",
     );
     return "REJECTED" as const;
+  });
+}
+
+/** Échec de paiement (après approbation) : le montant réservé est recrédité, motif enregistré. */
+export async function failWithdrawal(actor: Actor, requestId: string, reason: string): Promise<"FAILED"> {
+  requirePermission(actor, "withdrawals.review");
+  return inTransaction(async (tx) => {
+    const r = await loadForTransition(tx, requestId, "FAILED");
+    const motif = reason.trim() || "Transfert refusé ou en échec côté opérateur";
+    await reverseTransaction(tx, r.debitTransactionId!, `Retrait ${r.reference} en échec — ${motif}`, actor.id);
+    await tx.withdrawalRequest.update({
+      where: { id: r.id },
+      data: { status: "FAILED", processedById: actor.id, processedAt: new Date(), rejectReason: motif },
+    });
+    await audit(tx, actor, {
+      action: "withdrawal.fail",
+      entityType: "WithdrawalRequest",
+      entityId: r.id,
+      before: { status: r.status },
+      after: { status: "FAILED" },
+      reason: motif,
+    });
+    await notify(
+      tx,
+      r.userId,
+      "Échec du transfert",
+      `${r.reference} : le transfert vers ${r.provider} a échoué (${motif}). Le montant réservé a été recrédité sur votre portefeuille ; vous pouvez soumettre une nouvelle demande.`,
+      "/espace/retrait",
+    );
+    return "FAILED" as const;
   });
 }

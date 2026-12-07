@@ -1,5 +1,6 @@
 // Parcours d'investissement — CDC §7.1 et §18.
 import type { Role } from "../domain/enums";
+import { blocksLogin } from "../domain/account-status";
 import type { OperationStatus } from "../domain/enums";
 import { inTransaction } from "../db";
 import { isInvestable } from "../domain/operation-status";
@@ -50,8 +51,8 @@ export async function invest(input: InvestInput) {
 
     const user = await tx.user.findUnique({ where: { id: input.userId } });
     if (!user) throw new DomainError("NOT_FOUND", "Utilisateur introuvable.");
-    if (user.status !== "ACTIVE") {
-      throw new DomainError("ACCOUNT_NOT_AUTHORIZED", "Votre compte doit être actif pour investir.");
+    if (blocksLogin(user.status)) {
+      throw new DomainError("ACCOUNT_NOT_AUTHORIZED", "Votre compte est suspendu ou désactivé : investissement impossible. Contactez l'assistance.");
     }
     if (!isInvestable(op.status as OperationStatus)) {
       throw new DomainError("NOT_INVESTABLE", "Cette opération n'est pas ouverte au financement.");

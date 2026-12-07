@@ -56,7 +56,30 @@ async function main() {
     // 2) Triggers d'immuabilité du grand livre et du journal d'audit.
     for (const sql of SQLITE_TRIGGER_STATEMENTS) await prisma.$executeRawUnsafe(sql);
 
-    // 3) Pays de départ (ajout uniquement — jamais de modification ni de suppression).
+    // 3) Migrations additives idempotentes — n'ajoute JAMAIS de colonne existante,
+    //    ne modifie ni ne supprime aucune donnée.
+    let migrations = 0;
+    const colonnes = async (table: string) =>
+      (await prisma.$queryRawUnsafe<{ name: string }[]>(`PRAGMA table_info("${table}")`)).map((c) => c.name);
+    // 3.a — suivi de l'approbation des retraits (décision distincte du paiement).
+    if (!(await colonnes("WithdrawalRequest")).includes("approvedById")) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "WithdrawalRequest" ADD COLUMN "approvedById" TEXT`);
+      migrations++;
+    }
+    if (!(await colonnes("WithdrawalRequest")).includes("approvedAt")) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "WithdrawalRequest" ADD COLUMN "approvedAt" DATETIME`);
+      migrations++;
+    }
+
+    // 4) Activation des comptes restés « en attente de vérification » : la
+    //    vérification d'adresse e-mail a été retirée, aucun compte ne doit en
+    //    rester bloqué. Uniquement la colonne status : l'historique, les
+    //    transactions et les montants ne sont pas touchés.
+    const activés = await prisma.$executeRawUnsafe(
+      `UPDATE "User" SET "status" = 'ACTIVE' WHERE "status" = 'PENDING_VERIFICATION'`,
+    );
+
+    // 5) Pays de départ (ajout uniquement — jamais de modification ni de suppression).
     let ajoutés = 0;
     for (const p of PAYS) {
       const r = await prisma.country.upsert({ where: { code: p.code }, update: {}, create: p });
@@ -66,7 +89,10 @@ async function main() {
     const [wal] = await prisma.$queryRaw<{ journal_mode: string }[]>`PRAGMA journal_mode`;
     const triggers = await prisma.$queryRaw<{ name: string }[]>`SELECT name FROM sqlite_master WHERE type='trigger'`;
     const pays = await prisma.country.count();
-    console.log(`✓ Base SQLite prête : journal_mode=${wal?.journal_mode ?? "?"} · ${triggers.length} trigger(s) d'immuabilité · ${pays} pays (${ajoutés} ajouté(s)).`);
+    console.log(
+      `✓ Base SQLite prête : journal_mode=${wal?.journal_mode ?? "?"} · ${triggers.length} trigger(s) d'immuabilité · ${pays} pays (${ajoutés} ajouté(s)) · ` +
+        `${migrations} colonne(s) ajoutée(s) · ${activés} compte(s) activé(s) (anciens « en attente »).`,
+    );
   } finally {
     await prisma.$disconnect();
   }

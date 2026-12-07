@@ -31,7 +31,7 @@ model User {
   country         Country    @relation(fields: [countryCode], references: [code])
   city            String?
   role            String     @default("INVESTOR") // Role : INVESTOR | AGENT | ADMIN | FINANCE | SUPER_ADMIN
-  status          String     @default("PENDING_VERIFICATION") // UserStatus : PENDING_VERIFICATION | ACTIVE | SUSPENDED
+  status          String     @default("ACTIVE") // UserStatus : PENDING_VERIFICATION (historique) | ACTIVE | SUSPENDED | DISABLED — l'absence d'e-mail vérifié n'est JAMAIS un statut bloquant
   emailVerifiedAt DateTime?
   suspendedReason String?
   createdAt       DateTime   @default(now())
@@ -471,10 +471,12 @@ model WithdrawalRequest {
   provider           String // Flooz, T-Money, Orange Money, virement bancaire…
   beneficiaryName    String
   beneficiaryPhone   String
-  status             String    @default("PENDING") // WithdrawalStatus : PENDING | COMPLETED | REJECTED | CANCELLED
+  status             String    @default("PENDING") // WithdrawalStatus : PENDING | APPROVED | COMPLETED | FAILED | REJECTED | CANCELLED
   rejectReason       String?
   processedById      String?
   processedAt        DateTime?
+  approvedById       String? // administrateur ayant approuvé la demande (prise en charge du transfert)
+  approvedAt         DateTime?
   payoutReference    String? // référence du transfert sortant donné par l'opérateur
   debitTransactionId String?          @unique
   createdAt          DateTime         @default(now())

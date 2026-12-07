@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
 import { invest } from "@/lib/services/investment";
 import { correctOperationFinancials, editOperationDetails, transitionOperation } from "@/lib/services/operations";
-import { adminResetPassword, markEmailVerified, setUserStatus, updateUserProfile } from "@/lib/services/auth";
+import { adminResetPassword, setUserStatus, updateUserProfile } from "@/lib/services/auth";
 import type { Actor } from "@/lib/services/types";
 import { baseOperation, fund, key, makeUser, openOperation, resetDb } from "./helpers";
 
@@ -87,7 +87,8 @@ describe("gestion des comptes", () => {
     const profile = { firstName: "Jean", lastName: "Corrigé", email: "jean@test.local", phone: null, countryCode: "TG", city: "Lomé" };
     await updateUserProfile(admin, inv.id, profile, "Nom mal orthographié");
     expect((await prisma.user.findUniqueOrThrow({ where: { id: inv.id } })).lastName).toBe("Corrigé");
-    await markEmailVerified(admin, inv.id, "Identité vérifiée par téléphone");
+    // La vérification d'e-mail a été retirée : un administrateur active un compte directement, sans condition de vérification.
+    await setUserStatus(admin, inv.id, "ACTIVE", "Identité vérifiée par téléphone");
     expect((await prisma.user.findUniqueOrThrow({ where: { id: inv.id } })).status).toBe("ACTIVE");
     expect(await code(setUserStatus(admin, finance.id, "SUSPENDED", "x"))).toBe("FORBIDDEN");
     expect(await code(updateUserProfile(admin, finance.id, { ...profile, email: "f@test.local" }, "x"))).toBe("FORBIDDEN");

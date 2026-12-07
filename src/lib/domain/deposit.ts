@@ -49,7 +49,7 @@ export const DEPOSIT_STATUS_LABELS = {
   REJECTED: "Rejeté",
   EXPIRED: "Expiré",
   CANCELLED: "Annulé",
-  DISPUTED: "En litige",
+  DISPUTED: "Informations complémentaires demandées",
 } as const;
 
 export const AGENT_STATUS_LABELS = {

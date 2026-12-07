@@ -24,30 +24,96 @@ const FILTERS: Record<string, { label: string; statuses: DepositStatus[] }> = {
 };
 const localMoney = (n: bigint, cur: string) => formatMoney(n, cur === "XOF" || cur === "XAF" ? "FCFA" : cur);
 
-const RESULTS: Record<string, string> = { validate: "Dépôt validé et crédité.", reject: "Dépôt rejeté.", dispute: "Dépôt placé en litige." };
+const RESULTS: Record<string, string> = {
+  validate: "Dépôt validé et crédité — le portefeuille a été approvisionné une seule fois (crédit protégé contre les doublons).",
+  reject: "Dépôt rejeté — le motif a été enregistré et communiqué à l'investisseur.",
+  dispute: "Demande d'informations complémentaires envoyée à l'investisseur.",
+};
 
-export default async function Deposits({ searchParams }: { searchParams: Promise<{ filtre?: string; resultat?: string }> }) {
+export default async function Deposits({ searchParams }: { searchParams: Promise<{ filtre?: string; resultat?: string; q?: string; provider?: string; min?: string; du?: string; au?: string }> }) {
   const actor = await requireActor("backoffice.access");
-  const { filtre, resultat } = await searchParams;
-  const active = filtre && FILTERS[filtre] ? filtre : "a-valider";
+  const sp = await searchParams;
+  const filtre = sp.filtre && FILTERS[sp.filtre] ? sp.filtre : "a-valider";
+  const q = sp.q?.trim();
+  const provider = sp.provider?.trim();
+  const min = sp.min?.trim();
+  const du = sp.du?.trim();
+  const au = sp.au?.trim();
   await expireStaleDeposits();
-  const [deposits, threshold] = await Promise.all([
-    prisma.depositRequest.findMany({ where: { status: { in: FILTERS[active].statuses } }, include: { user: true, agent: true }, orderBy: { createdAt: "desc" }, take: 100 }),
+
+  const where = {
+    status: { in: FILTERS[filtre].statuses },
+    ...(provider ? { provider: { contains: provider } } : {}),
+    ...(min && /^\d{1,15}$/.test(min.replace(/[\s ]/g, "")) ? { amountCredited: { gte: BigInt(min.replace(/[\s ]/g, "")) } } : {}),
+    ...(du || au
+      ? {
+          createdAt: {
+            ...(du ? { gte: new Date(`${du}T00:00:00.000Z`) } : {}),
+            ...(au ? { lte: new Date(`${au}T23:59:59.999Z`) } : {}),
+          },
+        }
+      : {}),
+    ...(q
+      ? {
+          OR: [
+            { user: { OR: [{ email: { contains: q } }, { firstName: { contains: q } }, { lastName: { contains: q } }] } },
+            { reference: { contains: q.toUpperCase() } },
+            { payerReference: { contains: q.toUpperCase() } },
+          ],
+        }
+      : {}),
+  };
+  const [deposits, threshold, staff] = await Promise.all([
+    prisma.depositRequest.findMany({ where, include: { user: true, agent: true }, orderBy: { createdAt: "desc" }, take: 100 }),
     getSetting("DEPOSIT_REVIEW_THRESHOLD"),
+    prisma.user.findMany({ where: { role: { in: ["ADMIN", "FINANCE", "SUPER_ADMIN", "AGENT"] } }, select: { id: true, firstName: true, lastName: true } }),
   ]);
+  const nom = (id: string | null) => {
+    if (!id) return null;
+    const p = staff.find((s) => s.id === id);
+    return p ? `${p.firstName} ${p.lastName}` : null;
+  };
   const proofs = new Map<string, string | null>();
   for (const d of deposits) if (d.proofPath) proofs.set(d.id, await signedUrl(PROOF_BUCKET, d.proofPath));
   const review = can(actor.role, "deposits.review");
 
   return (
     <>
-      <PageHeader title="Dépôts par agents" subtitle={`Au-delà de ${formatMoney(BigInt(threshold))}, un dépôt confirmé par l'agent doit être validé ici avant crédit.`} />
-      {resultat && RESULTS[resultat] && <div className="mb-4"><Notice tone="success">{RESULTS[resultat]}</Notice></div>}
-      <nav className="mb-4 flex gap-2 overflow-x-auto">
+      <PageHeader title="Dépôts" subtitle={`Tous les dépôts, tous agents et tous moyens. Au-delà de ${formatMoney(BigInt(threshold))}, un dépôt confirmé par l'agent doit être validé ici avant crédit.`} />
+      {sp.resultat && RESULTS[sp.resultat] && <div className="mb-4"><Notice tone="success">{RESULTS[sp.resultat]}</Notice></div>}
+
+      <nav className="mb-3 flex gap-2 overflow-x-auto">
         {Object.entries(FILTERS).map(([k, f]) => (
-          <Link key={k} href={`/admin/depots?filtre=${k}`} className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm ring-1 ring-inset ${k === active ? "bg-ink text-white ring-ink" : "bg-white ring-line"}`}>{f.label}</Link>
+          <Link key={k} href={`/admin/depots?filtre=${k}`} aria-current={filtre === k ? "true" : undefined}
+            className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm ring-1 ring-inset ${filtre === k ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-paper"}`}>{f.label}</Link>
         ))}
       </nav>
+
+      <form className="card mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
+        <input type="hidden" name="filtre" value={filtre} />
+        <label className="text-xs font-semibold uppercase tracking-wide text-muted sm:col-span-2">
+          Investisseur ou référence
+          <input name="q" defaultValue={q ?? ""} placeholder="Nom, e-mail, DEP-…, réf. payeur" className="input mt-1" />
+        </label>
+        <label className="text-xs font-semibold uppercase tracking-wide text-muted">
+          Moyen de paiement
+          <input name="provider" defaultValue={provider ?? ""} placeholder="Flooz, T-Money…" className="input mt-1" />
+        </label>
+        <label className="text-xs font-semibold uppercase tracking-wide text-muted">
+          Montant crédité ≥
+          <input name="min" defaultValue={min ?? ""} inputMode="numeric" placeholder="100000" className="input mt-1" />
+        </label>
+        <label className="text-xs font-semibold uppercase tracking-wide text-muted">
+          Du
+          <input name="du" type="date" defaultValue={du ?? ""} className="input mt-1" />
+        </label>
+        <label className="text-xs font-semibold uppercase tracking-wide text-muted">
+          Au
+          <input name="au" type="date" defaultValue={au ?? ""} className="input mt-1" />
+        </label>
+        <div className="sm:col-span-2 lg:col-span-6"><button className="btn-ghost">Appliquer les filtres</button></div>
+      </form>
+
       {deposits.length ? (
         <div className="space-y-3">
           {deposits.map((d) => (
@@ -58,11 +124,17 @@ export default async function Deposits({ searchParams }: { searchParams: Promise
                     <span className="font-mono text-xs">{d.reference}</span>
                     <Badge tone={d.status === "CREDITED" ? "success" : d.status === "DISPUTED" || d.status === "REJECTED" ? "danger" : "warning"}>{DEPOSIT_STATUS_LABELS[d.status as keyof typeof DEPOSIT_STATUS_LABELS]}</Badge>
                   </div>
-                  <div className="mt-1"><strong>{d.user.firstName} {d.user.lastName}</strong> → <Link href={`/admin/agents/${d.agentId}`} className="text-accent hover:underline">{d.agent.displayName}</Link></div>
+                  <div className="mt-1">
+                    <strong>{d.user.firstName} {d.user.lastName}</strong>
+                    <Link href={`/admin/utilisateurs/${d.userId}`} className="ml-1 text-xs text-accent hover:underline">voir le compte</Link>
+                    {" "}→ <Link href={`/admin/agents/${d.agentId}`} className="text-accent hover:underline">{d.agent.displayName}</Link>
+                  </div>
                   <div className="text-xs text-muted">
                     {d.provider} · réf. payeur <span className="font-mono">{d.payerReference}</span>{d.agentReference ? <> · réf. agent <span className="font-mono">{d.agentReference}</span></> : null}
-                    {" "}· déclaré {formatDateTime(d.createdAt)}{d.confirmedAt ? ` · confirmé ${formatDateTime(d.confirmedAt)}` : ""}
+                    {" "}· déclaré {formatDateTime(d.createdAt)}{d.confirmedAt ? ` · confirmé ${formatDateTime(d.confirmedAt)}${nom(d.confirmedById) ? ` par ${nom(d.confirmedById)}` : ""}` : ""}
+                    {d.creditedAt ? ` · crédité ${formatDateTime(d.creditedAt)}${nom(d.creditedById) ? ` par ${nom(d.creditedById)}` : ""}` : ""}
                   </div>
+                  {/* Historique des décisions : note financière, motif de rejet ou demande d'informations. */}
                   {(d.agentNote || d.reviewNote || d.rejectReason) && <div className="mt-1 text-xs">{d.rejectReason ?? d.reviewNote ?? d.agentNote}</div>}
                   {proofs.get(d.id) && <a href={proofs.get(d.id)!} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs font-semibold text-accent">Voir la capture</a>}
                 </div>
@@ -75,10 +147,10 @@ export default async function Deposits({ searchParams }: { searchParams: Promise
               {review && ["CONFIRMED_BY_AGENT", "DISPUTED", "AWAITING_AGENT"].includes(d.status) && (
                 <ActionForm action={financeDepositAction} className="mt-3 flex flex-wrap items-end gap-2">
                   <input type="hidden" name="depositId" value={d.id} />
-                  <input type="hidden" name="filtre" value={active} />
-                  <input name="note" className="input max-w-sm py-1.5" placeholder="Note / motif (obligatoire pour rejeter ou mettre en litige)" />
+                  <input type="hidden" name="filtre" value={filtre} />
+                  <input name="note" className="input max-w-sm py-1.5" placeholder="Note / motif (obligatoire pour rejeter ou demander des informations)" />
                   {d.status !== "AWAITING_AGENT" && d.confirmedAt && <button name="decision" value="VALIDATE" className="btn-accent px-3 py-1.5">Valider et créditer</button>}
-                  {d.status !== "DISPUTED" && <button name="decision" value="DISPUTE" className="btn-ghost px-3 py-1.5">Mettre en litige</button>}
+                  {d.status !== "DISPUTED" && <button name="decision" value="DISPUTE" className="btn-ghost px-3 py-1.5">Demander des informations</button>}
                   <button name="decision" value="REJECT" className="btn-danger px-3 py-1.5">Rejeter</button>
                 </ActionForm>
               )}

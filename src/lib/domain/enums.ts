@@ -5,7 +5,7 @@
 
 export type Role = "INVESTOR" | "AGENT" | "ADMIN" | "FINANCE" | "SUPER_ADMIN";
 
-export type UserStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED";
+export type UserStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "DISABLED";
 
 export type VerificationPurpose = "EMAIL" | "PASSWORD_RESET";
 
@@ -69,4 +69,4 @@ export type DepositStatus =
   | "CANCELLED"
   | "DISPUTED";
 
-export type WithdrawalStatus = "PENDING" | "COMPLETED" | "REJECTED" | "CANCELLED";
+export type WithdrawalStatus = "PENDING" | "APPROVED" | "COMPLETED" | "FAILED" | "REJECTED" | "CANCELLED";

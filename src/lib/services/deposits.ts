@@ -7,6 +7,7 @@
 // Un dépôt en attente n'est jamais investissable. Une capture d'écran ne suffit jamais.
 import { randomBytes } from "node:crypto";
 import type { Role } from "../domain/enums";
+import { blocksLogin } from "../domain/account-status";
 import type { DepositRequest } from "@prisma/client";
 import { inTransaction, prisma, type Tx } from "../db";
 import { quoteDeposit } from "../domain/deposit";
@@ -58,8 +59,10 @@ export async function submitDeposit(input: SubmitDepositInput) {
   const payerReference = input.payerReference.trim().toUpperCase();
   if (payerReference.length < 4) throw new DomainError("REFERENCE_REQUIRED", "Indiquez la référence de transaction donnée par l'opérateur.");
   const user = await prisma.user.findUnique({ where: { id: input.userId } });
-  if (!user || user.status !== "ACTIVE")
-    throw new DomainError("ACCOUNT_NOT_AUTHORIZED", "Votre compte doit être actif.");
+  // Un compte suspendu ou désactivé ne peut pas déclarer de dépôt ; l'absence
+  // d'e-mail vérifié n'est jamais un blocage.
+  if (!user || blocksLogin(user.status))
+    throw new DomainError("ACCOUNT_NOT_AUTHORIZED", "Votre compte est suspendu ou désactivé : dépôt impossible. Contactez l'assistance.");
   const { method, quote, rateSource } = await quoteForMethod(input.methodId, input.amountLocal);
   const proofPath = input.proof?.length ? await uploadPrivateImage(PROOF_BUCKET, `deposits/${user.id}`, input.proof) : null;
   const hours = Number(await getSetting("DEPOSIT_EXPIRY_HOURS"));

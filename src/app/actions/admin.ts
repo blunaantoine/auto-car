@@ -28,8 +28,9 @@ import {
 } from "@/lib/services/operations";
 import { discardClosureDraft, prepareClosure, validateClosure } from "@/lib/services/closure";
 import { creditDeposit } from "@/lib/services/wallet";
-import { reviewWithdrawal } from "@/lib/services/withdrawals";
-import { adminResetPassword, markEmailVerified, setUserStatus, updateUserProfile } from "@/lib/services/auth";
+import { approveWithdrawal, failWithdrawal, markWithdrawalPaid, rejectWithdrawal } from "@/lib/services/withdrawals";
+import { adminResetPassword, setUserStatus, updateUserProfile } from "@/lib/services/auth";
+import { isSettableStatus } from "@/lib/domain/account-status";
 import { updateSetting, type SettingKey } from "@/lib/services/settings";
 import { audit } from "@/lib/services/audit";
 import { dateField, formObject, moneyField, optionalMoneyField } from "@/lib/validation";
@@ -201,12 +202,31 @@ export async function creditDepositAction(_: ActionState, fd: FormData): Promise
 export async function reviewWithdrawalAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return runAction(async () => {
     const actor = await requireActor("withdrawals.review");
-    const decision = str(fd, "decision") === "REJECTED" ? "REJECTED" : "COMPLETED";
-    await reviewWithdrawal(actor, str(fd, "withdrawalId"), decision, str(fd, "payoutReference") || null, str(fd, "reason"));
-    revalidatePath("/admin/retraits");
-    return decision === "COMPLETED"
-      ? "Retrait marqué comme payé : l'investisseur est notifié avec la référence du transfert."
-      : "Retrait rejeté : le montant réservé a été recrédité sur le portefeuille de l'investisseur.";
+    const id = str(fd, "withdrawalId");
+    const raw = str(fd, "decision");
+    // Une demande déjà payée ne peut plus être modifiée : la machine à états du
+    // service refuse toute transition interdite (aucun double paiement possible).
+    if (raw === "APPROVE") {
+      await approveWithdrawal(actor, id, str(fd, "reason"));
+      revalidatePath("/admin/retraits");
+      return "Retrait approuvé : le transfert est en préparation, le montant reste réservé.";
+    }
+    if (raw === "COMPLETED") {
+      await markWithdrawalPaid(actor, id, str(fd, "payoutReference") || null);
+      revalidatePath("/admin/retraits");
+      return "Paiement effectué : l'investisseur est notifié avec la référence du transfert.";
+    }
+    if (raw === "FAILED") {
+      await failWithdrawal(actor, id, str(fd, "reason"));
+      revalidatePath("/admin/retraits");
+      return "Échec de paiement enregistré : le montant réservé a été recrédité au portefeuille.";
+    }
+    if (raw === "REJECTED") {
+      await rejectWithdrawal(actor, id, str(fd, "reason"));
+      revalidatePath("/admin/retraits");
+      return "Retrait refusé : le montant réservé a été recrédité sur le portefeuille de l'investisseur.";
+    }
+    throw new DomainError("INVALID", "Décision inconnue.");
   });
 }
 
@@ -214,10 +234,11 @@ export async function userStatusAction(_: ActionState, fd: FormData): Promise<Ac
   return runAction(async () => {
     const actor = await requireActor("users.manage");
     const userId = str(fd, "userId");
-    const status = str(fd, "status") === "ACTIVE" ? "ACTIVE" : "SUSPENDED";
+    const status = str(fd, "status");
+    if (!isSettableStatus(status)) throw new DomainError("INVALID", "Statut inconnu.");
     await setUserStatus(actor, userId, status, str(fd, "reason"));
     revalidatePath(`/admin/utilisateurs/${userId}`);
-    return status === "ACTIVE" ? "Compte réactivé." : "Compte suspendu.";
+    return status === "ACTIVE" ? "Compte réactivé." : status === "SUSPENDED" ? "Compte suspendu." : "Compte désactivé.";
   });
 }
 
@@ -231,6 +252,11 @@ export async function userRoleAction(_: ActionState, fd: FormData): Promise<Acti
     if (userId === actor.id) throw new DomainError("SELF", "Vous ne pouvez pas modifier votre propre rôle.");
     await prisma.$transaction(async (tx) => {
       const u = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+      // Sécurité : on ne peut jamais retirer le rôle au dernier super administrateur actif.
+      if (u.role === "SUPER_ADMIN" && role !== "SUPER_ADMIN") {
+        const restants = await tx.user.count({ where: { role: "SUPER_ADMIN", status: { notIn: ["SUSPENDED", "DISABLED"] }, id: { not: userId } } });
+        if (restants === 0) throw new DomainError("LAST_SUPER_ADMIN", "Impossible : ce compte est le dernier super administrateur actif. Élevez d'abord un autre super administrateur.");
+      }
       await tx.user.update({ where: { id: userId }, data: { role } });
       await tx.session.deleteMany({ where: { userId } });
       await audit(tx, actor, { action: "user.role", entityType: "User", entityId: userId, before: { role: u.role as Role }, after: { role }, reason });
@@ -320,16 +346,6 @@ export async function updateProfileAction(_: ActionState, fd: FormData): Promise
     await updateUserProfile(actor, userId, profileSchema.parse(formObject(fd)), str(fd, "reason"));
     revalidatePath(`/admin/utilisateurs/${userId}`);
     return "Profil mis à jour.";
-  });
-}
-
-export async function verifyUserAction(_: ActionState, fd: FormData): Promise<ActionState> {
-  return runAction(async () => {
-    const actor = await requireActor("users.manage");
-    const userId = str(fd, "userId");
-    await markEmailVerified(actor, userId, str(fd, "reason"));
-    revalidatePath(`/admin/utilisateurs/${userId}`);
-    return "Compte vérifié et activé.";
   });
 }
 

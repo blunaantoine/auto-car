@@ -26,7 +26,7 @@ export default async function Security() {
             ["Téléphone", user.phone ?? "—"],
             ["Pays de résidence", country ? `${country.flag} ${country.name}` : user.countryCode],
             ["Ville", user.city ?? "—"],
-            ["Compte vérifié le", formatDateTime(user.emailVerifiedAt)],
+            ["Adresse e-mail vérifiée", user.emailVerifiedAt ? formatDateTime(user.emailVerifiedAt) : "Non — sans incidence sur l'activité du compte"],
           ]} />
         </Section>
         <Section title="Changer mon mot de passe">
