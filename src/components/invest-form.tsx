@@ -3,7 +3,7 @@ import { useActionState, useMemo, useState } from "react";
 import { investAction } from "@/app/actions/investor";
 import { SubmitButton } from "./action-form";
 
-const fmt = (n: bigint) => `${n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ")} FCFA`;
+const fmt = (n: bigint) => `${n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "\u202F")} FCFA`;
 
 export function InvestForm(props: {
   operationId: string;
@@ -22,7 +22,7 @@ export function InvestForm(props: {
   const balance = BigInt(props.balance);
 
   const amount = useMemo(() => {
-    const c = raw.replace(/[\s  ]/g, "");
+    const c = raw.replace(/[\s\u202F\u00A0]/g, "");
     return /^\d{1,15}$/.test(c) ? BigInt(c) : null;
   }, [raw]);
 
