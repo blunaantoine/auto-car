@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { AccountMenu } from "@/components/account-menu";
 import { MobileTabBar } from "@/components/mobile-tab-bar";
+import { BRAND_LOGO_DATA_URI } from "@/lib/brand-logo";
 
 const NAV_CLS = "rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-accent-soft hover:text-ink";
 
@@ -26,9 +27,8 @@ export async function SiteHeader() {
       <header className="sticky top-0 z-30 border-b border-line/70 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 lg:h-16">
           <Link href="/" className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-ink">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-linear-to-br from-ink to-accent text-xs font-bold text-white shadow-sm" aria-hidden>
-              IG
-            </span>
+            {/* Logo officiel INTERGLOBE — emblème isolé (le mot « INTERGLOBE » reste en texte à côté) */}
+            <img src={BRAND_LOGO_DATA_URI} alt="" className="h-9 w-9 rounded-xl object-contain shadow-sm" aria-hidden />
             INTERGLOBE
           </Link>
           <nav aria-label="Navigation principale" className="hidden items-center gap-1 lg:flex">
