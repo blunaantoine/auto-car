@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { logoutAction } from "@/app/actions/auth";
 
-/** Menu « Compte » de l'en-tête : profil, guide et déconnexion regroupés
+/** Menu « Compte » de l'en-tête : profil et déconnexion regroupés
  *  derrière le nom de l'utilisateur connecté. */
 export function AccountMenu({ firstName, lastName }: { firstName: string; lastName: string }) {
   const [open, setOpen] = useState(false);
@@ -55,9 +55,6 @@ export function AccountMenu({ firstName, lastName }: { firstName: string; lastNa
           </div>
           <Link role="menuitem" href="/espace/securite" onClick={() => setOpen(false)} className={itemCls}>
             Mon compte
-          </Link>
-          <Link role="menuitem" href="/comment-ca-marche" onClick={() => setOpen(false)} className={itemCls}>
-            Guide
           </Link>
           <form action={logoutAction} className="mt-1 border-t border-line pt-1">
             <button role="menuitem" type="submit" className="block w-full px-3.5 py-2 text-left text-sm text-red-700 transition hover:bg-red-50">
