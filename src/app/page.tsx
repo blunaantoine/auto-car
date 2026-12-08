@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
+import type { Role } from "@/lib/domain/enums";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const user = await getCurrentUser();
   if (user?.role === "AGENT") redirect("/agent");
-  if (user && can(user.role, "backoffice.access")) redirect("/admin");
+  if (user && can(user.role as Role, "backoffice.access")) redirect("/admin");
   if (user) redirect("/espace");
   redirect("/vehicules");
 }

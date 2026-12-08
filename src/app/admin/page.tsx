@@ -13,7 +13,7 @@ export const metadata = { title: "Administration" };
 
 export default async function AdminHome() {
   const actor = await requireActor("backoffice.access");
-  const [users, investors, openOps, invested, creditedDeposits, paidWithdrawals, reservedWithdrawals, pendingExpenses, closuresToValidate, pendingWithdrawals, checks] = await Promise.all([
+  const [users, investors, openOps, invested, creditedDeposits, paidWithdrawals, reservedWithdrawals, pendingExpenses, closuresToValidate, pendingWithdrawals, pendingDeposits, depotsEnAttente, checks] = await Promise.all([
     // Tous les comptes : le compteur des actifs inclut les comptes dont l'adresse
     // e-mail n'est pas vérifiée (information secondaire, jamais un blocage).
     prisma.user.findMany({ select: { role: true, status: true, emailVerifiedAt: true } }),
@@ -28,9 +28,19 @@ export default async function AdminHome() {
     can(actor.role, "withdrawals.review")
       ? prisma.withdrawalRequest.findMany({ where: { status: { in: ["PENDING", "APPROVED"] } }, include: { user: true }, orderBy: { createdAt: "asc" }, take: 10 })
       : Promise.resolve([]),
+    // Dépôts en attente, tous agents confondus — agents locaux et agent système Chariow :
+    // chez l'agent (AWAITING_AGENT) ou confirmés au-delà du seuil (CONFIRMED_BY_AGENT).
+    // Tout back-office peut agir : FINANCE via deposits.review, ADMIN/SUPER_ADMIN via
+    // deposits.validate (« valider sans l'agent ») — le crédit du portefeuille est idempotent.
+    can(actor.role, "deposits.review") || can(actor.role, "deposits.validate")
+      ? prisma.depositRequest.findMany({ where: { status: { in: ["AWAITING_AGENT", "CONFIRMED_BY_AGENT"] } }, include: { user: true, agent: true }, orderBy: { createdAt: "asc" }, take: 10 })
+      : Promise.resolve([]),
+    prisma.depositRequest.groupBy({ by: ["status"], _count: true, _sum: { amountCredited: true }, where: { status: { in: ["AWAITING_AGENT", "CONFIRMED_BY_AGENT"] } } }),
     can(actor.role, "ledger.read") ? runReconciliation() : Promise.resolve([]),
   ]);
   const c = computeAccountCounters(users);
+  const depotsATraiter = depotsEnAttente.reduce((a, g) => a + g._count, 0);
+  const montantDepotsATraiter = depotsEnAttente.reduce((a, g) => a + (g._sum.amountCredited ?? 0n), 0n);
 
   return (
     <>
@@ -57,6 +67,7 @@ export default async function AdminHome() {
       <div className="mt-6">
         <Section title="Finances">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Stat label="Dépôts à traiter" value={depotsATraiter} emphasis={depotsATraiter > 0} hint={`Montant créditable : ${formatMoney(montantDepotsATraiter)} — agents locaux et Chariow`} />
             <Stat label="Capital engagé (particuliers)" value={formatMoney(invested._sum.amount ?? 0n)} emphasis />
             <Stat label="Dépôts crédités (total)" value={formatMoney(creditedDeposits._sum.amountCredited ?? 0n)} />
             <Stat label="Retraits payés (total)" value={formatMoney(paidWithdrawals._sum.amount ?? 0n)} />
@@ -85,6 +96,20 @@ export default async function AdminHome() {
                 <span className="tabular-nums">{formatMoney(e.amount)}</span>
               </li>
             ))}
+            {pendingDeposits.map((d) => (
+              <li key={d.id} className="flex items-center justify-between gap-3">
+                <span>
+                  {d.status === "AWAITING_AGENT"
+                    ? d.agent.online
+                      ? "Dépôt en ligne (Chariow) à confirmer :"
+                      : "Dépôt à valider chez l'agent :"
+                    : "Dépôt confirmé à valider :"}{" "}
+                  <Link href={`/admin/depots?filtre=${d.status === "AWAITING_AGENT" ? "attente" : "a-valider"}`} className="font-medium text-accent hover:underline">{d.user.firstName} {d.user.lastName}</Link>
+                  {" "}- {d.provider} ({d.reference})
+                </span>
+                <span className="tabular-nums">{formatMoney(d.amountCredited)}</span>
+              </li>
+            ))}
             {pendingWithdrawals.map((w) => (
               <li key={w.id} className="flex items-center justify-between gap-3">
                 <span>
@@ -94,7 +119,7 @@ export default async function AdminHome() {
                 <span className="tabular-nums">{formatMoney(w.amount)}</span>
               </li>
             ))}
-            {!closuresToValidate.length && !pendingExpenses.length && !pendingWithdrawals.length && <li className="text-muted">Rien en attente.</li>}
+            {!closuresToValidate.length && !pendingExpenses.length && !pendingWithdrawals.length && !pendingDeposits.length && <li className="text-muted">Rien en attente.</li>}
           </ul>
         </Section>
         {checks.length > 0 && (
