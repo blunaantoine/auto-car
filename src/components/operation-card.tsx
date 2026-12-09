@@ -7,6 +7,14 @@ import { CarPlaceholder, Progress, StatusBadge } from "./ui";
 
 export function OperationCard({ op }: { op: Operation & { vehicle: Vehicle } }) {
   const remaining = op.investorTarget - op.investorFunded;
+  const investable = op.status === "FUNDING_OPEN" && remaining > 0n;
+  const cta = investable
+    ? { label: "Investir maintenant", className: "btn-accent w-full" }
+    : op.status === "PUBLISHED"
+      ? { label: "Financement bientôt ouvert", className: "btn-ghost w-full" }
+      : op.status === "FUNDING_OPEN"
+        ? { label: "Objectif atteint", className: "btn-ghost w-full" }
+        : { label: "Voir le projet", className: "btn-ghost w-full" };
   return (
     <Link
       href={`/vehicules/${op.slug}`}
@@ -41,6 +49,7 @@ export function OperationCard({ op }: { op: Operation & { vehicle: Vehicle } }) 
             <span>{percent(op.investorFunded, op.investorTarget)} %</span>
           </div>
           {op.status === "FUNDING_OPEN" && <div className="text-xs font-semibold text-accent">Reste à financer : {formatMoney(remaining)}</div>}
+          <span aria-hidden className={`${cta.className} group-hover:brightness-105`}>{cta.label}</span>
         </div>
       </div>
     </Link>
