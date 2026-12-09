@@ -90,7 +90,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
                 ["Total", formatMoney(op.acquisitionBudget)],
               ]} />
             ) : (
-              <KeyValue items=[["Budget total", formatMoney(op.acquisitionBudget)]]} />
+              <KeyValue items={[["Budget total", formatMoney(op.acquisitionBudget)]]} />
             )}
             <p className="mt-3 text-xs text-muted">Prévisionnel : les dépenses réelles sont enregistrées avec justificatifs et figurent dans le récapitulatif de clôture.</p>
           </Section>
