@@ -50,6 +50,10 @@ describe("analyse IA des photos de véhicule — composant de pré-remplissage",
     expect(formulaire).toContain("import { AiVehicleAnalyzer }");
     expect(formulaire).toContain("{!op && <AiVehicleAnalyzer />}");
   });
+  it("supporte un délai configurable pour l'inférence locale sur CPU", () => {
+    expect(route).toContain("process.env.AI_TIMEOUT_MS");
+    expect(route).toContain("180_000");
+  });
   it("la configuration est documentée dans .env.example", () => {
     expect(envExemple).toContain("AI_API_KEY");
     expect(envExemple).toContain("AI_API_URL");

@@ -7,11 +7,15 @@ import type { Role } from "@/lib/domain/enums";
 // Analyse IA d'une photo de véhicule : pré-remplit le formulaire d'ajout
 // d'opération (marque, modèle, année, état, dommages, textes de présentation).
 //
-// Configuration (dans .env, format OpenAI-compatible / Z.ai) :
+// Configuration (dans .env, format OpenAI-compatible) :
 //   AI_API_KEY   — clé d'API du fournisseur (obligatoire pour activer la fonction)
 //   AI_API_URL   — endpoint de chat/completions compatible OpenAI
 //                  (défaut : https://api.z.ai/api/paas/v4/chat/completions)
 //   AI_MODEL     — modèle vision (défaut : glm-4.5v)
+//   AI_TIMEOUT_MS — délai maximum d'inférence en ms (défaut : 180000 = 3 min,
+//                  adapté à un modèle local Ollama sur CPU sans GPU)
+// Ollama auto-hébergé sur le VPS : AI_API_URL="http://127.0.0.1:11434/v1/chat/completions",
+// AI_MODEL=<modèle vision installé — voir `ollama list`>, AI_API_KEY=<valeur quelconque>.
 // Sans AI_API_KEY, la route répond 503 : le formulaire reste simplement manuel.
 
 const REQUETE = z.object({
@@ -33,7 +37,9 @@ const REPONSE = z.object({
 });
 
 const TAILLE_MAX_IMAGE = 6_000_000; // ~4,5 Mo par image en base64
-const TIMEOUT_MS = 60_000;
+// 3 minutes par défaut : sur un VPS sans GPU, une analyse vision locale est
+// lente (chargement du modèle en RAM au premier appel + inférence CPU).
+const TIMEOUT_MS = Number(process.env.AI_TIMEOUT_MS) || 180_000;
 
 const CONSIGNE = `Tu es un expert automobile. Analyse la ou les photos de ce véhicule (projet de rachat-reconditionnement-revente en Afrique de l'Ouest).
 Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, au format exact :
