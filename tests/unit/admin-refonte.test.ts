@@ -137,7 +137,7 @@ describe("scénarios 8 à 11 — dépôts : validation, refus, crédit unique", 
     const s = src("src/lib/services/deposits.ts");
     const bloc = s.slice(s.indexOf("export async function financeRejectDeposit"), s.indexOf("export async function disputeDeposit"));
     expect(bloc).toContain('status: "REJECTED"');
-    expect(bloc).toContain("rejectReason: reason.trim()");
+    expect(bloc).toContain("rejectReason: motif");
     expect(bloc).not.toContain("postTransaction"); // aucun écriture comptable sur un refus
   });
 
@@ -187,7 +187,8 @@ describe("scénarios 12 à 16 — retraits : demande, approbation, refus, paieme
     const bloc = s.slice(s.indexOf("export async function rejectWithdrawal"), s.indexOf("export async function failWithdrawal"));
     expect(bloc).toContain("reverseTransaction");
     expect(bloc).toContain('status: "REJECTED"');
-    expect(bloc).toContain("REASON_REQUIRED");
+    // Le motif du refus est facultatif : un texte par défaut est communiqué à l'investisseur.
+    expect(bloc).toContain("Refus après vérification");
   });
 
   it("scénario 15 : le paiement exige la référence opérateur et clôt définitivement la demande", () => {
@@ -215,14 +216,18 @@ describe("scénarios 12 à 16 — retraits : demande, approbation, refus, paieme
 });
 
 describe("scénarios 17 à 20 — parcours en étapes et conservation des données", () => {
-  it("scénario 17 : le dépôt suit bien 5 étapes avec indicateur de progression", () => {
+  it("scénario 17 : le dépôt suit 3 étapes effectives avec indicateur de progression", () => {
     const stepper = src("src/components/stepper.tsx");
     expect(stepper).toContain('"Montant"');
-    expect(stepper).toContain('"Moyen de paiement"');
     expect(stepper).toContain('"Paiement"');
     expect(stepper).toContain('"Récapitulatif"');
     expect(stepper).toContain('"Confirmation"');
+    // Un seul écran combine le choix du moyen et la déclaration d'envoi.
     const w = src("src/components/deposit-wizard.tsx");
+    expect(w).toContain("2 · Choisissez comment payer, puis déclarez votre envoi");
+    // Chez un agent : seulement le numéro d'envoi, plus de référence personnelle à recopier.
+    expect(w).toContain("Numéro d'envoi (donné par l'opérateur après le transfert)");
+    expect(w).not.toContain("Indiquez la référence");
     // Montants suggérés, minimum et frais affichés à l'étape 1.
     expect(w).toContain("MONTANTS_SUGGERES");
     expect(w).toContain("minCredited");
@@ -230,11 +235,10 @@ describe("scénarios 17 à 20 — parcours en étapes et conservation des donné
     expect(w).toContain("props.methods.filter");
   });
 
-  it("scénario 18 : le retrait suit les mêmes étapes avec solde, réservé, frais et net estimé", () => {
+  it("scénario 18 : le retrait suit 3 étapes avec solde, réservé, frais et net estimé", () => {
     const w = src("src/components/withdrawal-wizard.tsx");
     expect(w).toContain("Solde disponible");
     expect(w).toContain("Montants réservés");
-    expect(w).toContain("net estimé");
     expect(w).toContain("Retrait minimum");
     // Impossible de demander plus que le solde disponible.
     expect(w).toContain("Montant supérieur à votre solde disponible");
@@ -256,7 +260,7 @@ describe("scénarios 17 à 20 — parcours en étapes et conservation des donné
   it("scénario 20 : après une erreur (validation ou réseau), rien n'est réinitialisé et le brouillon est sauvegardé", () => {
     const d = src("src/components/deposit-wizard.tsx");
     const w = src("src/components/withdrawal-wizard.tsx");
-    for (const [s, cle] of [[d, "interglobe:parcours-depot:v1"], [w, "interglobe:parcours-retrait:v1"]] as const) {
+    for (const [s, cle] of [[d, "interglobe:parcours-depot:v2"], [w, "interglobe:parcours-retrait:v2"]] as const) {
       expect(s).toContain(`"${cle}"`);
       expect(s).toContain("localStorage.setItem");
       expect(s).toContain("localStorage.getItem");

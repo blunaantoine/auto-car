@@ -1,9 +1,8 @@
 "use client";
 
-// Parcours de retrait en plusieurs étapes (cahier des charges partie 6) :
-//   1. Montant (solde disponible, montants réservés, minimum, frais, net estimé)
-//   2. Moyen de réception → 3. Informations du bénéficiaire → 4. Récapitulatif
-//   puis l'écran « Confirmation » (étape 5, rendu par la page après enregistrement).
+// Parcours de retrait en 3 étapes :
+//   1. Montant → 2. Moyen de réception + bénéficiaire → 3. Récapitulatif
+//   puis l'écran « Confirmation » (rendu par la page après enregistrement).
 //
 // Brouillon local conservé entre les étapes et au rechargement ; en cas d'erreur
 // réseau ou de validation, rien n'est réinitialisé. Le montant n'est jamais
@@ -11,11 +10,11 @@
 
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { requestWithdrawalAction } from "@/app/actions/investor";
-import { Stepper } from "./stepper";
+import { Stepper, ETAPES_RETRAIT_LIBELLES } from "./stepper";
 
 const fmt = (n: bigint) => `${n.toLocaleString("fr-FR")} FCFA`;
 
-const CLE_BROUILLON = "interglobe:parcours-retrait:v1";
+const CLE_BROUILLON = "interglobe:parcours-retrait:v2";
 
 type Brouillon = {
   step: number;
@@ -61,7 +60,7 @@ export function WithdrawalWizard(props: {
       if (typeof b.provider === "string" && (props.providers as readonly string[]).includes(b.provider)) setProvider(b.provider);
       if (typeof b.beneficiaryName === "string" && b.beneficiaryName) setBeneficiaryName(b.beneficiaryName);
       if (typeof b.beneficiaryPhone === "string" && b.beneficiaryPhone) setBeneficiaryPhone(b.beneficiaryPhone);
-      if (typeof b.step === "number" && b.step >= 0 && b.step <= 3) setStep(b.step);
+      if (typeof b.step === "number" && b.step >= 0 && b.step <= 2) setStep(b.step);
       setRestaure(true);
     } catch {
       /* brouillon illisible : ignoré */
@@ -96,24 +95,18 @@ export function WithdrawalWizard(props: {
 
   const telOk = TEL_RE.test(beneficiaryPhone.replace(/\s+/g, " ").trim());
   const nomOk = beneficiaryName.trim().length >= 2;
-  const peutContinuer = [
-    amountValue !== null && erreur === null,
-    provider !== "",
-    nomOk && telOk,
-    true,
-  ];
 
-  const suivant = () => setStep((s) => Math.min(3, s + 1));
+  const suivant = () => setStep((s) => Math.min(2, s + 1));
   const precedent = () => setStep((s) => Math.max(0, s - 1));
 
   if (props.confirmer) return null;
 
   return (
     <div>
-      <Stepper courant={step} />
+      <Stepper courant={step} etapes={ETAPES_RETRAIT_LIBELLES} />
       {restaure && (
         <p className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
-          Vos saisies précédentes ont été restaurées automatiquement — vous reprenez exactement où vous en étiez.
+          Vos saisies ont été restaurées — reprenez où vous en étiez.
         </p>
       )}
 
@@ -123,7 +116,7 @@ export function WithdrawalWizard(props: {
           <h2 className="text-lg font-semibold text-ink">1 · Combien souhaitez-vous retirer&nbsp;?</h2>
           <dl className="grid gap-2 rounded-xl bg-paper p-4 text-sm sm:grid-cols-3">
             <div><dt className="text-xs text-muted">Solde disponible</dt><dd className="text-base font-bold tabular-nums text-ink">{fmt(disponible)}</dd></div>
-            <div><dt className="text-xs text-muted">Montants réservés</dt><dd className="text-base tabular-nums">{fmt(reserve)} <span className="text-xs text-muted">(retraits en cours)</span></dd></div>
+            <div><dt className="text-xs text-muted">Montants réservés</dt><dd className="text-base tabular-nums">{fmt(reserve)}</dd></div>
             <div><dt className="text-xs text-muted">Retrait minimum</dt><dd className="text-base tabular-nums">{fmt(min)}</dd></div>
           </dl>
           <div>
@@ -140,9 +133,7 @@ export function WithdrawalWizard(props: {
             />
             {erreur && <p role="alert" className="mt-1 text-sm text-red-700">{erreur}</p>}
             <p className="mt-2 text-xs text-muted">
-              Frais de retrait : aucun · net estimé à recevoir : <strong className="tabular-nums">{net !== null ? fmt(net) : "—"}</strong>.
-              Le montant est réservé sur votre portefeuille dès la confirmation : il ne peut plus être investi tant que le
-              transfert n&apos;est pas effectué ou refusé.
+              Sans frais — net à recevoir : <strong className="tabular-nums">{net !== null ? fmt(net) : "—"}</strong>.
             </p>
           </div>
           {disponible > min && (
@@ -163,58 +154,51 @@ export function WithdrawalWizard(props: {
         </section>
       )}
 
-      {/* Étape 2 — Moyen de réception */}
+      {/* Étape 2 — Moyen de réception + bénéficiaire (fusionnées) */}
       {step === 1 && (
-        <section className="space-y-4" aria-label="Étape 2 : moyen de réception">
-          <h2 className="text-lg font-semibold text-ink">2 · Choisissez votre moyen de réception</h2>
-          <p className="text-sm text-muted">Seuls les moyens réellement configurés par INTERGLOBE sont proposés.</p>
-          <ul className="grid gap-3 sm:grid-cols-3">
+        <section className="space-y-4" aria-label="Étape 2 : réception et bénéficiaire">
+          <h2 className="text-lg font-semibold text-ink">2 · Qui recevra les fonds, et comment&nbsp;?</h2>
+          <div className="flex flex-wrap gap-2">
             {props.providers.map((p) => (
-              <li key={p}>
-                <button type="button" onClick={() => setProvider(p)}
-                  className={`w-full rounded-xl border p-4 text-left transition ${provider === p ? "border-accent bg-accent-soft ring-2 ring-accent" : "border-line bg-white hover:border-accent/50"}`}>
-                  <span className="font-semibold text-ink">{p}</span>
-                </button>
-              </li>
+              <button key={p} type="button" onClick={() => setProvider(p)}
+                className={`rounded-full px-4 py-2 text-sm ring-1 ring-inset transition ${provider === p ? "bg-accent text-white ring-accent" : "bg-white ring-line hover:bg-paper"}`}>
+                {p}
+              </button>
             ))}
-          </ul>
+          </div>
+          {provider && (
+            <>
+              <div>
+                <label htmlFor="ret-nom" className="label">Nom du bénéficiaire</label>
+                <input id="ret-nom" className="input" value={beneficiaryName} onChange={(e) => setBeneficiaryName(e.target.value)} required minLength={2} />
+                {!nomOk && beneficiaryName.length > 0 && <p className="mt-1 text-sm text-red-700">Indiquez le nom complet du bénéficiaire.</p>}
+              </div>
+              <div>
+                <label htmlFor="ret-tel" className="label">Numéro {provider} du bénéficiaire</label>
+                <input id="ret-tel" type="tel" className="input" value={beneficiaryPhone} onChange={(e) => setBeneficiaryPhone(e.target.value)} placeholder="Ex. +228 90 12 34 56" required />
+                {beneficiaryPhone.length > 0 && !telOk && <p className="mt-1 text-sm text-red-700">Numéro invalide : utilisez le format international, par exemple +228 90 12 34 56.</p>}
+              </div>
+              <p className="text-xs text-muted">
+                Le nom doit correspondre exactement au compte {provider} — un transfert vers un compte au nom d&apos;un tiers sera refusé.
+              </p>
+            </>
+          )}
+          {state?.error && (
+            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              {state.error} — vos saisies sont conservées : corrigez puis renvoyez.
+            </p>
+          )}
           <div className="flex flex-wrap justify-between gap-2">
             <button type="button" className="btn-ghost" onClick={precedent}>Retour</button>
-            <button type="button" className="btn-accent" onClick={suivant} disabled={!provider}>Continuer</button>
+            <button type="button" className="btn-accent" onClick={suivant} disabled={!provider || !nomOk || !telOk}>Continuer</button>
           </div>
         </section>
       )}
 
-      {/* Étape 3 — Informations du bénéficiaire */}
-      {step === 2 && (
-        <section className="space-y-4" aria-label="Étape 3 : informations du bénéficiaire">
-          <h2 className="text-lg font-semibold text-ink">3 · Qui recevra les fonds&nbsp;?</h2>
-          <p className="text-sm text-muted">
-            Le nom doit correspondre exactement au compte {provider} du bénéficiaire — un transfert vers un compte au nom
-            d&apos;un tiers sera refusé. Vos coordonnées habituelles sont pré-remplies si vous avez déjà effectué un retrait.
-          </p>
-          <div>
-            <label htmlFor="ret-nom" className="label">Nom du bénéficiaire</label>
-            <input id="ret-nom" className="input" value={beneficiaryName} onChange={(e) => setBeneficiaryName(e.target.value)} required minLength={2} />
-            {!nomOk && beneficiaryName.length > 0 && <p className="mt-1 text-sm text-red-700">Indiquez le nom complet du bénéficiaire.</p>}
-          </div>
-          <div>
-            <label htmlFor="ret-tel" className="label">Numéro de téléphone du bénéficiaire</label>
-            <input id="ret-tel" type="tel" className="input" value={beneficiaryPhone} onChange={(e) => setBeneficiaryPhone(e.target.value)} placeholder="Ex. +228 90 12 34 56" required />
-            {beneficiaryPhone.length > 0 && !telOk && <p className="mt-1 text-sm text-red-700">Numéro invalide : utilisez le format international, par exemple +228 90 12 34 56.</p>}
-          </div>
-          <p className="text-xs text-muted">Ces informations ne sont visibles que par vous et par l&apos;équipe qui traite le transfert.</p>
-          <div className="flex flex-wrap justify-between gap-2">
-            <button type="button" className="btn-ghost" onClick={precedent}>Retour</button>
-            <button type="button" className="btn-accent" onClick={suivant} disabled={!nomOk || !telOk}>Continuer</button>
-          </div>
-        </section>
-      )}
-
-      {/* Étape 4 — Récapitulatif */}
-      {step === 3 && amountValue !== null && (
-        <section className="space-y-4" aria-label="Étape 4 : récapitulatif">
-          <h2 className="text-lg font-semibold text-ink">4 · Vérifiez avant de confirmer</h2>
+      {/* Étape 3 — Récapitulatif */}
+      {step === 2 && amountValue !== null && (
+        <section className="space-y-4" aria-label="Étape 3 : récapitulatif">
+          <h2 className="text-lg font-semibold text-ink">3 · Vérifiez avant de confirmer</h2>
           <dl className="divide-y divide-line/70 rounded-xl bg-paper p-4 text-sm">
             <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Montant demandé</dt><dd className="tabular-nums font-medium">{fmt(amountValue)}</dd></div>
             <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Frais de retrait</dt><dd className="tabular-nums">Aucun</dd></div>
@@ -222,14 +206,9 @@ export function WithdrawalWizard(props: {
             <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Moyen de réception</dt><dd className="font-medium">{provider}</dd></div>
             <div className="flex justify-between gap-4 py-2"><dt className="text-muted">Bénéficiaire</dt><dd className="font-medium">{beneficiaryName} — <span className="font-mono">{beneficiaryPhone}</span></dd></div>
           </dl>
-          <p className="text-sm text-muted">
-            Conditions de traitement : votre demande est enregistrée avec une référence unique <strong>WD-…</strong> et le montant
-            est réservé immédiatement. Notre équipe vérifie puis effectue le transfert — vous êtes notifié à chaque étape
-            (approuvé, payé, ou refusé avec motif). En cas de refus ou d&apos;échec, le montant réservé est recrédité automatiquement.
-          </p>
           {state?.error && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-              {state.error} — vos saisies sont conservées : corrigez puis renvoyez.
+              {state.error} — vos saisies sont conservées : revenez à l&apos;étape 2 si nécessaire puis réessayez.
             </p>
           )}
           <form action={formAction} className="flex flex-wrap justify-between gap-2">

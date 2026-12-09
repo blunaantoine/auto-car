@@ -163,7 +163,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
                 <input type="hidden" name="userId" value={user.id} />
                 <Field label="Montant reçu (FCFA)" name="amount" inputMode="numeric" required />
                 <Field label="Référence de la transaction externe" name="externalReference" required hint="Une même référence ne peut être créditée qu'une fois." />
-                <TextArea label="Motif / vérification effectuée" name="reason" rows={2} required />
+                <TextArea label="Note de vérification (facultatif)" name="reason" rows={2} />
                 <p className="text-xs text-muted">Ne jamais créditer sur la seule base d&apos;une capture d&apos;écran : vérifiez la réception auprès de l&apos;opérateur.</p>
               </ActionForm>
             </Section>
@@ -185,7 +185,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
                   </select>
                 </div>
                 <Field label="Ville" name="city" defaultValue={user.city ?? ""} />
-                <TextArea label="Motif" name="reason" rows={2} required />
+                <TextArea label="Note (facultatif)" name="reason" rows={2} />
               </ActionForm>
             </Section>
           )}
@@ -194,7 +194,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
               <ActionForm action={resetPasswordAction} submitLabel="Générer un mot de passe temporaire" submitClass="btn-danger"
                 confirm="Générer un nouveau mot de passe ? L'ancien ne fonctionnera plus et toutes les sessions de ce compte seront fermées.">
                 <input type="hidden" name="userId" value={user.id} />
-                <TextArea label="Motif" name="reason" rows={2} required />
+                <TextArea label="Note (facultatif)" name="reason" rows={2} />
               </ActionForm>
             </Section>
           )}
@@ -203,7 +203,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
               <p className="text-xs text-muted">
                 Actif = accès normal. Suspendu = accès bloqué temporairement. Désactivé = accès bloqué durablement.
                 La vérification de l&apos;adresse e-mail n&apos;intervient jamais dans cette décision. Chaque changement est journalisé
-                avec son auteur, sa date et son motif ; suspendu et désactivé ferment toutes les sessions du compte.
+                avec son auteur, sa date et sa note ; suspendu et désactivé ferment toutes les sessions du compte.
               </p>
               <ActionForm action={userStatusAction} submitLabel="Appliquer le statut"
                 submitClass={user.status === "ACTIVE" ? "btn-danger" : "btn-primary"}
@@ -217,7 +217,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
                     <option value="DISABLED">Désactivé</option>
                   </select>
                 </div>
-                <TextArea label="Motif (obligatoire)" name="reason" rows={2} required />
+                <TextArea label="Note (facultatif)" name="reason" rows={2} />
               </ActionForm>
             </Section>
           )}
@@ -229,7 +229,7 @@ export default async function UserDetail({ params }: { params: Promise<{ id: str
                   {/* AGENT n'est pas proposé ici : le compte agent se crée avec sa fiche depuis « Agents » (agents.manage). */}
                   {(["INVESTOR", "ADMIN", "FINANCE", "SUPER_ADMIN"] as const).map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                 </select>
-                <TextArea label="Motif" name="reason" rows={2} required />
+                <TextArea label="Note (facultatif)" name="reason" rows={2} />
               </ActionForm>
             </Section>
           )}

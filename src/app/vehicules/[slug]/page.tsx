@@ -162,9 +162,8 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
             <div className="card">
               <h2 className="mb-3 text-lg font-semibold text-ink">Investir</h2>
               <Notice tone="info">
-                Ce véhicule est publié mais son financement n&apos;est pas encore ouvert. Dès que notre équipe ouvre le
-                financement, le formulaire d&apos;investissement apparaîtra ici. Vous pouvez d&apos;ores et déjà alimenter
-                votre portefeuille pour être prêt.
+                Financement bientôt ouvert — le formulaire d&apos;investissement apparaîtra ici dès l&apos;ouverture.
+                <Link href="/espace/depot" className="font-semibold underline"> Alimenter mon portefeuille</Link> pour être prêt.
               </Notice>
               {!user && <Link href="/inscription" className="btn-ghost mt-3 w-full">Créer un compte</Link>}
             </div>

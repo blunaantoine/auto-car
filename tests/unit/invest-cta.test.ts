@@ -27,7 +27,7 @@ describe("bloc d'investissement sur la page du véhicule", () => {
   });
   it("un message explicite s'affiche quand l'opération est publiée sans financement ouvert", () => {
     expect(vehiclePage).toContain('op.status === "PUBLISHED" && (');
-    expect(vehiclePage).toContain("financement n&apos;est pas encore ouvert");
+    expect(vehiclePage).toContain("Financement bientôt ouvert");
   });
   it("le catalogue garde le filtre financement ouvert", () => {
     expect(catalogue).toContain('ouvertes: { label: "Financement ouvert", statuses: ["FUNDING_OPEN", "PUBLISHED"] }');

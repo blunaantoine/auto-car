@@ -192,8 +192,8 @@ export async function creditDepositAction(_: ActionState, fd: FormData): Promise
   return runAction(async () => {
     const actor = await requireActor("wallet.credit");
     const userId = str(fd, "userId");
-    const d = z.object({ amount: moneyField("Montant"), externalReference: z.string().trim().min(3, "Référence requise").max(100), reason: z.string().trim().min(3, "Motif requis").max(500) }).parse(formObject(fd));
-    const tx = await creditDeposit(actor, { userId, ...d });
+    const d = z.object({ amount: moneyField("Montant"), externalReference: z.string().trim().min(3, "Référence requise").max(100), reason: z.string().trim().max(500).optional() }).parse(formObject(fd));
+    const tx = await creditDeposit(actor, { userId, ...d, reason: d.reason || "Crédit manuel vérifié par l'équipe" });
     revalidatePath(`/admin/utilisateurs/${userId}`);
     return `Dépôt crédité (transaction ${tx.reference}).`;
   });
@@ -248,7 +248,8 @@ export async function userRoleAction(_: ActionState, fd: FormData): Promise<Acti
     const userId = str(fd, "userId");
     const role = z.enum(["INVESTOR", "ADMIN", "FINANCE", "SUPER_ADMIN"]).parse(str(fd, "role"));
     const reason = str(fd, "reason");
-    if (!reason) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
+    // Motif facultatif : une valeur par défaut est journalisée quand il est absent.
+    const motif = reason.trim() || "Changement de rôle";
     if (userId === actor.id) throw new DomainError("SELF", "Vous ne pouvez pas modifier votre propre rôle.");
     await prisma.$transaction(async (tx) => {
       const u = await tx.user.findUniqueOrThrow({ where: { id: userId } });
@@ -259,7 +260,7 @@ export async function userRoleAction(_: ActionState, fd: FormData): Promise<Acti
       }
       await tx.user.update({ where: { id: userId }, data: { role } });
       await tx.session.deleteMany({ where: { userId } });
-      await audit(tx, actor, { action: "user.role", entityType: "User", entityId: userId, before: { role: u.role as Role }, after: { role }, reason });
+      await audit(tx, actor, { action: "user.role", entityType: "User", entityId: userId, before: { role: u.role as Role }, after: { role }, reason: motif });
     });
     revalidatePath(`/admin/utilisateurs/${userId}`);
     return "Rôle mis à jour (les sessions de l'utilisateur ont été fermées).";

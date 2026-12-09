@@ -31,18 +31,20 @@ const money = (over: Partial<{ companyContribution: bigint; investorTarget: bigi
 });
 
 describe("correction de la fiche après publication", () => {
-  it("un admin corrige les textes avec motif ; les investisseurs sont prévenus", async () => {
+  it("un admin corrige les textes ; les investisseurs sont prévenus (motif facultatif)", async () => {
     const op = await openOperation(admin);
     const u = await makeUser();
     await fund(finance, u.id, 10_000n);
     await invest({ userId: u.id, operationId: op.id, amount: 5_000n, idempotencyKey: key(), riskAccepted: true, termsVersion: "t" });
-    expect(await code(editOperationDetails(admin, op.id, details("Nouveau titre"), ""))).toBe("REASON_REQUIRED");
-    await editOperationDetails(admin, op.id, details("Nouveau titre"), "Faute de frappe");
+    // Le motif est facultatif : une valeur par défaut est journalisée.
+    await editOperationDetails(admin, op.id, details("Nouveau titre"), "");
+    expect(await prisma.auditLog.count({ where: { action: "operation.details.correct", reason: "Correction administrative" } })).toBe(1);
+    await editOperationDetails(admin, op.id, details("Titre final"), "Faute de frappe");
     const after = await prisma.operation.findUniqueOrThrow({ where: { id: op.id }, include: { vehicle: true } });
-    expect(after.title).toBe("Nouveau titre");
+    expect(after.title).toBe("Titre final");
     expect(after.estimatedDurationDays).toBe(90);
-    expect(await prisma.notification.count({ where: { userId: u.id, title: { startsWith: "Fiche corrigée" } } })).toBe(1);
-    expect(await prisma.auditLog.count({ where: { action: "operation.details.correct" } })).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: u.id, title: { startsWith: "Fiche corrigée" } } })).toBe(2);
+    expect(await prisma.auditLog.count({ where: { action: "operation.details.correct" } })).toBe(2);
   });
 });
 

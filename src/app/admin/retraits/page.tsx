@@ -119,7 +119,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           confirm="Signaler un échec de paiement ? Le montant réservé sera recrédité au portefeuille.">
                           <input type="hidden" name="withdrawalId" value={w.id} />
                           <input type="hidden" name="decision" value="FAILED" />
-                          <Field label="Motif de l'échec" name="reason" placeholder="Ex. compte Mobile Money inexistant" />
+                          <Field label="Note (facultatif)" name="reason" placeholder="Ex. compte Mobile Money inexistant" />
                         </ActionForm>
                       )}
                       {w.status === "PENDING" && (
@@ -127,7 +127,7 @@ export default async function WithdrawalsPage({ searchParams }: { searchParams: 
                           confirm="Refuser cette demande ? Le montant réservé sera recrédité au portefeuille.">
                           <input type="hidden" name="withdrawalId" value={w.id} />
                           <input type="hidden" name="decision" value="REJECTED" />
-                          <Field label="Motif du refus" name="reason" required placeholder="Ex. compte au nom d'un tiers" />
+                          <Field label="Note (facultatif)" name="reason" placeholder="Ex. compte au nom d'un tiers" />
                         </ActionForm>
                       )}
                     </div>

@@ -145,7 +145,8 @@ export async function setUserStatus(
 ) {
   requirePermission(actor, "users.manage");
   if (!isSettableStatus(status)) throw new DomainError("INVALID", "Statut inconnu.");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
+  // Motif facultatif : une valeur par défaut est journalisée quand il est absent.
+  const motif = reason.trim() || "Décision de l'équipe";
   if (actor.id === userId) throw new DomainError("SELF", "Vous ne pouvez pas modifier votre propre statut.");
   await inTransaction(async (tx) => {
     const u = await tx.user.findUnique({ where: { id: userId } });
@@ -156,12 +157,12 @@ export async function setUserStatus(
     // désactivé indépendamment.
     await tx.user.update({
       where: { id: userId },
-      data: { status, suspendedReason: status === "ACTIVE" ? null : reason },
+      data: { status, suspendedReason: status === "ACTIVE" ? null : motif },
     });
     // Suspendu ou désactivé : toutes les sessions du compte sont fermées.
     if (status !== "ACTIVE") await tx.session.deleteMany({ where: { userId } });
     const action = status === "ACTIVE" ? "user.activate" : status === "SUSPENDED" ? "user.suspend" : "user.disable";
-    await audit(tx, actor, { action, entityType: "User", entityId: userId, before: { status: u.status }, after: { status }, reason });
+    await audit(tx, actor, { action, entityType: "User", entityId: userId, before: { status: u.status }, after: { status }, reason: motif });
   });
 }
 
@@ -184,7 +185,7 @@ export interface ProfileInput {
 
 export async function updateUserProfile(actor: Actor, userId: string, input: ProfileInput, reason: string) {
   requirePermission(actor, "users.manage");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
+  const motif = reason.trim() || "Mise à jour du profil par l'équipe";
   const email = input.email.trim().toLowerCase();
   await inTransaction(async (tx) => {
     const u = await tx.user.findUnique({ where: { id: userId } });
@@ -202,7 +203,7 @@ export async function updateUserProfile(actor: Actor, userId: string, input: Pro
       entityId: userId,
       before: { firstName: u.firstName, lastName: u.lastName, email: u.email, phone: u.phone, countryCode: u.countryCode, city: u.city },
       after: data,
-      reason,
+      reason: motif,
     });
   });
 }
@@ -212,7 +213,7 @@ export async function updateUserProfile(actor: Actor, userId: string, input: Pro
  */
 export async function adminResetPassword(actor: Actor, userId: string, reason: string): Promise<string> {
   requirePermission(actor, "staff.manage");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
+  const motif = reason.trim() || "Réinitialisation demandée par l'administrateur";
   if (actor.id === userId) throw new DomainError("SELF", "Utilisez votre propre espace pour changer votre mot de passe.");
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
   const temp = Array.from({ length: 14 }, () => alphabet[randomInt(alphabet.length)]).join("") + String(randomInt(10));
@@ -222,7 +223,7 @@ export async function adminResetPassword(actor: Actor, userId: string, reason: s
     if (!u) throw new DomainError("NOT_FOUND", "Utilisateur introuvable.");
     await tx.user.update({ where: { id: userId }, data: { passwordHash } });
     await tx.session.deleteMany({ where: { userId } });
-    await audit(tx, actor, { action: "user.password.reset", entityType: "User", entityId: userId, reason });
+    await audit(tx, actor, { action: "user.password.reset", entityType: "User", entityId: userId, reason: motif });
   });
   return temp;
 }

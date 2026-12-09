@@ -249,26 +249,26 @@ export async function adminValidateDeposit(actor: Actor, depositId: string, note
 
 export async function financeRejectDeposit(actor: Actor, depositId: string, reason: string) {
   requirePermission(actor, "deposits.review");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
+  const motif = reason.trim() || "Rejeté après vérification — contactez l'assistance pour plus de détails.";
   await inTransaction(async (tx) => {
     const d = await lockDeposit(tx, depositId);
     if (!REJECTABLE_STATUSES.includes(d.status))
       throw new DomainError("ALREADY_PROCESSED", "Cette demande ne peut plus être rejetée.");
-    await tx.depositRequest.update({ where: { id: d.id }, data: { status: "REJECTED", rejectReason: reason.trim() } });
-    await audit(tx, actor, { action: "deposit.finance_reject", entityType: "DepositRequest", entityId: d.id, reason });
-    await notify(tx, d.userId, "Dépôt rejeté", `${d.reference} : ${reason}`, "/espace/depot");
+    await tx.depositRequest.update({ where: { id: d.id }, data: { status: "REJECTED", rejectReason: motif } });
+    await audit(tx, actor, { action: "deposit.finance_reject", entityType: "DepositRequest", entityId: d.id, reason: motif });
+    await notify(tx, d.userId, "Dépôt rejeté", `${d.reference} : ${motif}`, "/espace/depot");
   });
 }
 
 /** Litige : bloque la demande jusqu'à décision (§13). */
 export async function disputeDeposit(actor: Actor, depositId: string, reason: string) {
   requirePermission(actor, "deposits.review");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
+  const motif = reason.trim() || "Informations complémentaires requises — contactez l'assistance.";
   await inTransaction(async (tx) => {
     const d = await lockDeposit(tx, depositId);
     if (!DISPUTABLE_STATUSES.includes(d.status)) throw new DomainError("ALREADY_PROCESSED", "Cette demande ne peut plus être mise en litige.");
-    await tx.depositRequest.update({ where: { id: d.id }, data: { status: "DISPUTED", reviewNote: reason.trim() } });
-    await audit(tx, actor, { action: "deposit.dispute", entityType: "DepositRequest", entityId: d.id, reason });
+    await tx.depositRequest.update({ where: { id: d.id }, data: { status: "DISPUTED", reviewNote: motif } });
+    await audit(tx, actor, { action: "deposit.dispute", entityType: "DepositRequest", entityId: d.id, reason: motif });
     await notify(tx, d.userId, "Dépôt en litige", `${d.reference} est en cours de vérification par notre équipe.`, "/espace/depot");
   });
 }

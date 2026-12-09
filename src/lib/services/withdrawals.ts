@@ -236,13 +236,13 @@ export async function markWithdrawalPaid(
 /** Refus avec motif obligatoire : la réservation est libérée par écriture inverse. */
 export async function rejectWithdrawal(actor: Actor, requestId: string, reason: string): Promise<"REJECTED"> {
   requirePermission(actor, "withdrawals.review");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Indiquez le motif du refus.");
+  const motif = reason.trim() || "Refus après vérification — contactez l'assistance pour plus de détails.";
   return inTransaction(async (tx) => {
     const r = await loadForTransition(tx, requestId, "REJECTED");
-    await reverseTransaction(tx, r.debitTransactionId!, `Retrait ${r.reference} refusé — ${reason.trim()}`, actor.id);
+    await reverseTransaction(tx, r.debitTransactionId!, `Retrait ${r.reference} refusé — ${motif}`, actor.id);
     await tx.withdrawalRequest.update({
       where: { id: r.id },
-      data: { status: "REJECTED", processedById: actor.id, processedAt: new Date(), rejectReason: reason.trim() },
+      data: { status: "REJECTED", processedById: actor.id, processedAt: new Date(), rejectReason: motif },
     });
     await audit(tx, actor, {
       action: "withdrawal.reject",
@@ -250,13 +250,13 @@ export async function rejectWithdrawal(actor: Actor, requestId: string, reason: 
       entityId: r.id,
       before: { status: r.status },
       after: { status: "REJECTED" },
-      reason: reason.trim(),
+      reason: motif,
     });
     await notify(
       tx,
       r.userId,
       "Retrait refusé",
-      `${r.reference} : ${reason.trim()} Le montant réservé a été recrédité sur votre portefeuille.`,
+      `${r.reference} : ${motif} Le montant réservé a été recrédité sur votre portefeuille.`,
       "/espace/retrait",
     );
     return "REJECTED" as const;

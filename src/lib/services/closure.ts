@@ -180,14 +180,14 @@ export async function validateClosure(actor: Actor, operationId: string) {
 /** Annule un brouillon de clôture (ex. dépense oubliée). L'opération revient à « Vendu ». */
 export async function discardClosureDraft(actor: Actor, operationId: string, reason: string) {
   requirePermission(actor, "closure.prepare");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
+  const motif = reason.trim() || "Brouillon de clôture abandonné";
   return inTransaction(async (tx) => {
     const closure = await tx.operationClosure.findUnique({ where: { operationId } });
     if (!closure || closure.status !== "DRAFT") throw new DomainError("INVALID_STATE", "Aucun brouillon de clôture à annuler.");
     await tx.operationClosure.delete({ where: { id: closure.id } });
     await tx.operation.update({ where: { id: operationId }, data: { status: "SOLD" } });
-    await tx.operationStatusChange.create({ data: { operationId, from: "CLOSING_PENDING", to: "SOLD", reason, actorId: actor.id } });
-    await audit(tx, actor, { action: "closure.discard", entityType: "OperationClosure", entityId: closure.id, reason });
+    await tx.operationStatusChange.create({ data: { operationId, from: "CLOSING_PENDING", to: "SOLD", reason: motif, actorId: actor.id } });
+    await audit(tx, actor, { action: "closure.discard", entityType: "OperationClosure", entityId: closure.id, reason: motif });
   });
 }
 

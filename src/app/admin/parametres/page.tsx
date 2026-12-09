@@ -54,7 +54,7 @@ export default async function SettingsPage() {
                 <Field label="Valeur" name="value" required list="loss-rules" />
                 <datalist id="loss-rules">{LOSS_RULES.map((r) => <option key={r} value={r}>{LOSS_RULE_LABELS[r]}</option>)}</datalist>
               </div>
-              <Field label="Motif / décision de référence" name="reason" required />
+              <Field label="Note (facultatif)" name="reason" />
               <ul className="text-xs text-muted">{LOSS_RULES.map((r) => <li key={r}><span className="font-mono">{r}</span> : {LOSS_RULE_LABELS[r]}</li>)}</ul>
             </ActionForm>
           ) : (

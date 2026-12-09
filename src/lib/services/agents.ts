@@ -124,7 +124,7 @@ export async function createAgent(
 
 export async function updateAgent(actor: Actor, agentId: string, input: AgentInput, reason: string) {
   requirePermission(actor, "agents.manage");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
+  const motif = reason.trim() || "Mise à jour de l'agent";
   await inTransaction(async (tx) => {
     const a = await tx.agent.findUnique({ where: { id: agentId } });
     if (!a) throw new DomainError("NOT_FOUND", "Agent introuvable.");
@@ -132,7 +132,7 @@ export async function updateAgent(actor: Actor, agentId: string, input: AgentInp
     if (!country) throw new DomainError("INVALID", "Pays inconnu.");
     await tx.agent.update({ where: { id: agentId }, data: { ...input, displayName: input.displayName.trim(), city: input.city.trim() } });
     if (input.status === "SUSPENDED") await tx.session.deleteMany({ where: { userId: a.userId } });
-    await audit(tx, actor, { action: "agent.update", entityType: "Agent", entityId: agentId, before: a, after: input, reason });
+    await audit(tx, actor, { action: "agent.update", entityType: "Agent", entityId: agentId, before: a, after: input, reason: motif });
   });
 }
 

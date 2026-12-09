@@ -2,6 +2,7 @@ import type { BudgetLine, Operation, Vehicle } from "@prisma/client";
 import type { ActionState } from "@/lib/actions";
 import { EXPENSE_CATEGORY_LABELS } from "@/lib/labels";
 import { ActionForm, Field, TextArea } from "./action-form";
+import { AiVehicleAnalyzer } from "./ai-vehicle-analyzer";
 import { BudgetCheck } from "./budget-check";
 import { PhotoFilesField } from "./photo-files-field";
 
@@ -25,6 +26,7 @@ export function OperationForm({
       {op && <input type="hidden" name="operationId" value={op.id} />}
       <fieldset className="card space-y-4">
         <legend className="px-1 text-lg font-semibold text-ink">Véhicule</legend>
+        {!op && <AiVehicleAnalyzer />}
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Marque" name="make" defaultValue={v?.make} required />
           <Field label="Modèle" name="model" defaultValue={v?.model} required />
@@ -100,7 +102,7 @@ export function OperationDetailsForm({ action, op }: { action: Act; op: Op }) {
       <TextArea label="Description des dommages" name="damageDescription" defaultValue={v.damageDescription} required />
       <TextArea label="Description" name="description" defaultValue={op.description} required />
       <TextArea label="Risques" name="risks" defaultValue={op.risks} required />
-      <TextArea label="Motif de la correction (visible par les investisseurs)" name="reason" rows={2} required />
+      <TextArea label="Note de correction (facultatif)" name="reason" rows={2} />
     </ActionForm>
   );
 }
@@ -125,7 +127,7 @@ export function FinancialsCorrectionForm({ action, op }: { action: Act; op: Op }
           <Field key={c} label={EXPENSE_CATEGORY_LABELS[c as keyof typeof EXPENSE_CATEGORY_LABELS]} name={`budget_${c}`} inputMode="numeric" defaultValue={s(op.budgetLines.find((l) => l.category === c)?.amount)} />
         ))}
       </div>
-      <TextArea label="Motif de la correction (visible par les investisseurs)" name="reason" rows={2} required />
+      <TextArea label="Note de correction (facultatif)" name="reason" rows={2} />
     </ActionForm>
   );
 }

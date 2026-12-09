@@ -218,7 +218,7 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
                       </ActionForm>
                       <ActionForm action={reviewExpenseAction} className="flex flex-wrap gap-2" submitLabel="Rejeter" submitClass="btn-danger px-3 py-1.5">
                         <input type="hidden" name="expenseId" value={e.id} /><input type="hidden" name="operationId" value={op.id} /><input type="hidden" name="decision" value="REJECTED" />
-                        <input name="note" placeholder="Motif du rejet" className="input w-48 py-1.5" required />
+                        <input name="note" placeholder="Note (facultatif)" className="input w-48 py-1.5" />
                       </ActionForm>
                     </div>
                   )}
@@ -296,7 +296,7 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
                           <ActionForm action={prepareClosureAction} submitLabel="Recalculer" submitClass="btn-ghost"><input type="hidden" name="operationId" value={op.id} /></ActionForm>
                           <ActionForm action={discardClosureAction} className="flex flex-wrap gap-2" submitLabel="Annuler le brouillon" submitClass="btn-danger">
                             <input type="hidden" name="operationId" value={op.id} />
-                            <input name="reason" className="input w-56" placeholder="Motif (ex. dépense oubliée)" required />
+                            <input name="reason" className="input w-56" placeholder="Note (facultatif)" />
                           </ActionForm>
                         </>
                       )}
@@ -358,7 +358,7 @@ export default async function AdminOperation({ params }: { params: Promise<{ id:
                     {transitions.map((t) => <option key={t} value={t}>{STATUS_LABELS[t as keyof typeof STATUS_LABELS]}</option>)}
                   </select>
                 </div>
-                <TextArea label="Motif (obligatoire pour suspendre ou annuler)" name="reason" rows={2} />
+                <TextArea label="Note (facultatif)" name="reason" rows={2} />
                 <p className="text-xs text-muted">Annuler rembourse automatiquement le capital de chaque investisseur. « Financement atteint » manuel : l&apos;entreprise complète le montant manquant.</p>
               </ActionForm>
             </Section>

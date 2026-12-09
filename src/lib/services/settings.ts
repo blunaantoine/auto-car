@@ -41,7 +41,7 @@ export async function getAllSettings(): Promise<Record<SettingKey, string>> {
 
 export async function updateSetting(actor: Actor, key: SettingKey, value: string, reason: string) {
   requirePermission(actor, "settings.manage");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif est obligatoire.");
+  const motif = reason.trim() || "Mise à jour des paramètres";
   if (key === "LOSS_RULE" && !(LOSS_RULES as readonly string[]).includes(value))
     throw new DomainError("INVALID", "Règle de perte inconnue.");
   if (["MIN_DEPOSIT", "MIN_INVESTMENT", "MIN_WITHDRAWAL", "DEPOSIT_REVIEW_THRESHOLD", "DEPOSIT_EXPIRY_HOURS"].includes(key) && !/^\d+$/.test(value))
@@ -51,6 +51,6 @@ export async function updateSetting(actor: Actor, key: SettingKey, value: string
   await prisma.$transaction(async (tx) => {
     const before = await getSetting(key, tx);
     await tx.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
-    await audit(tx, actor, { action: "setting.update", entityType: "Setting", entityId: key, before, after: value, reason });
+    await audit(tx, actor, { action: "setting.update", entityType: "Setting", entityId: key, before, after: value, reason: motif });
   });
 }

@@ -79,7 +79,7 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Effectuer un dépôt" subtitle="Parcours guidé en 4 étapes — paiement en ligne via Chariow ou agent local : crédit du portefeuille après vérification des fonds." />
+      <PageHeader title="Effectuer un dépôt" subtitle="3 étapes — paiement en ligne via Chariow ou chez un agent local : crédit après vérification." />
 
       {confirme && (
         <div className="mb-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
@@ -87,15 +87,9 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
           <h2 className="text-lg font-bold text-emerald-900">Déclaration enregistrée — merci&nbsp;!</h2>
           {ref && (
             <p className="mt-2 text-sm text-emerald-900">
-              Référence unique de votre demande : <span className="font-mono font-bold">{ref}</span> — conservez-la pour tout échange avec l&apos;assistance.
+              Référence de suivi : <span className="font-mono font-bold">{ref}</span> — votre portefeuille est crédité dès que le paiement est vérifié.
             </p>
           )}
-          <ul className="mt-3 list-inside list-disc space-y-1 text-sm text-emerald-900">
-            <li>Votre demande a le statut <strong>« En attente de vérification »</strong> : vous la voyez dans votre historique ci-dessous.</li>
-            <li>Le paiement est vérifié — par l&apos;agent local, ou par notre équipe pour un paiement en ligne Chariow — avant le crédit.</li>
-            <li>Votre portefeuille est crédité après cette vérification — vous recevez une notification à chaque étape.</li>
-            <li>Une capture d&apos;écran seule ne suffit jamais : la vérification est obligatoire.</li>
-          </ul>
         </div>
       )}
 
@@ -109,7 +103,6 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
             methods={methods}
             minCredited={minCredited}
             proofEnabled={storageConfigured()}
-            userRef={`IG-${user.id.slice(-8).toUpperCase()}`}
             userCountryCode={user.countryCode}
             confirmer={confirme}
           />

@@ -42,7 +42,7 @@ export function AgentForm({ action, countries, agent, submitLabel }: { action: A
         </div>
         <label className="mt-7 flex items-center gap-2 text-sm"><input type="checkbox" name="canDeposit" defaultChecked={agent?.canDeposit ?? true} /> Autorisé à recevoir des dépôts</label>
       </div>
-      {agent && <TextArea label="Motif de la modification" name="reason" rows={2} required />}
+      {agent && <TextArea label="Note de modification (facultatif)" name="reason" rows={2} />}
     </ActionForm>
   );
 }

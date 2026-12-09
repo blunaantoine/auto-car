@@ -154,7 +154,7 @@ export async function transitionOperation(actor: Actor, operationId: string, to:
     if (!op) throw new DomainError("NOT_FOUND", "Opération introuvable.");
     if (!canTransition(op.status as OperationStatus, to))
       throw new DomainError("INVALID_TRANSITION", `Passage de « ${STATUS_LABELS[op.status as keyof typeof STATUS_LABELS]} » à « ${STATUS_LABELS[to as keyof typeof STATUS_LABELS]} » non autorisé.`);
-    if (to === "SUSPENDED" && !reason?.trim()) throw new DomainError("REASON_REQUIRED", "Un motif de suspension est obligatoire.");
+    const motifTransition = reason?.trim() || (to === "SUSPENDED" ? "Suspension temporaire" : undefined);
     if (to === "SOLD") throw new DomainError("USE_SALE", "Déclarez la vente avec son prix pour passer à l'état « Vendu ».");
     if (to === "FUNDED" && op.investorFunded === 0n)
       throw new DomainError("NO_FUNDING", "Aucune contribution de particulier : annulez ou attendez des investissements.");
@@ -172,14 +172,14 @@ export async function transitionOperation(actor: Actor, operationId: string, to:
       // rien de plus : prix d'achat saisi via recordAcquisition
     }
     await tx.operation.update({ where: { id: op.id }, data });
-    await tx.operationStatusChange.create({ data: { operationId: op.id, from: op.status, to, reason, actorId: actor.id } });
+    await tx.operationStatusChange.create({ data: { operationId: op.id, from: op.status, to, reason: motifTransition, actorId: actor.id } });
     await audit(tx, actor, {
       action: "operation.transition",
       entityType: "Operation",
       entityId: op.id,
       before: { status: op.status, companyContribution: op.companyContribution, investorTarget: op.investorTarget },
       after: data,
-      reason,
+      reason: motifTransition,
     });
     return op;
   }).then(async (op) => {
@@ -214,7 +214,7 @@ export async function resumeOperation(actor: Actor, operationId: string, reason:
 /** Annulation avant acquisition : chaque investisseur est remboursé de son capital. */
 export async function cancelOperation(actor: Actor, operationId: string, reason: string) {
   requirePermission(actor, "operations.manage");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif d'annulation est obligatoire.");
+  const motif = reason.trim() || "Opération annulée par l'équipe";
   return inTransaction(async (tx) => {
     // SQLite : sérialisation garantie par le verrou d'écriture de la base.
     const op = await tx.operation.findUnique({ where: { id: operationId }, include: { investments: { where: { status: "ACTIVE" } } } });
@@ -361,7 +361,7 @@ async function notifyInvestors(tx: Tx, operationId: string, title: string, body:
  */
 export async function editOperationDetails(actor: Actor, operationId: string, input: OperationDetailsInput, reason: string) {
   requirePermission(actor, "operations.manage");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif de correction est obligatoire.");
+  const motif = reason.trim() || "Correction administrative";
   return inTransaction(async (tx) => {
     const op = await tx.operation.findUnique({ where: { id: operationId }, include: { vehicle: true } });
     if (!op) throw new DomainError("NOT_FOUND", "Opération introuvable.");
@@ -382,9 +382,9 @@ export async function editOperationDetails(actor: Actor, operationId: string, in
       where: { id: op.id },
       data: { title: input.title, description: input.description, risks: input.risks, estimatedDurationDays: input.estimatedDurationDays },
     });
-    await audit(tx, actor, { action: "operation.details.correct", entityType: "Operation", entityId: op.id, before, after: input, reason });
+    await audit(tx, actor, { action: "operation.details.correct", entityType: "Operation", entityId: op.id, before, after: input, reason: motif });
     if (op.status !== "DRAFT" && op.status !== "IN_REVIEW")
-      await notifyInvestors(tx, op.id, `Fiche corrigée : ${input.title}`, `La fiche de l'opération a été mise à jour. Motif : ${reason}`, op.slug);
+      await notifyInvestors(tx, op.id, `Fiche corrigée : ${input.title}`, `La fiche de l'opération a été mise à jour. Motif : ${motif}`, op.slug);
   });
 }
 
@@ -403,7 +403,7 @@ export interface OperationFinancialsInput {
  */
 export async function correctOperationFinancials(actor: Actor, operationId: string, input: OperationFinancialsInput, reason: string) {
   requirePermission(actor, "operations.correct");
-  if (!reason.trim()) throw new DomainError("REASON_REQUIRED", "Un motif de correction est obligatoire.");
+  const motif = reason.trim() || "Correction administrative";
   return inTransaction(async (tx) => {
     // SQLite : sérialisation garantie par le verrou d'écriture de la base.
     const op = await tx.operation.findUnique({ where: { id: operationId }, include: { closure: true, budgetLines: true } });
@@ -449,7 +449,7 @@ export async function correctOperationFinancials(actor: Actor, operationId: stri
       },
     });
     if (status !== op.status)
-      await tx.operationStatusChange.create({ data: { operationId: op.id, from: op.status, to: status, reason: `Correction : ${reason}`, actorId: actor.id } });
+      await tx.operationStatusChange.create({ data: { operationId: op.id, from: op.status, to: status, reason: `Correction : ${motif}`, actorId: actor.id } });
     await audit(tx, actor, {
       action: "operation.financials.correct",
       entityType: "Operation",
@@ -460,13 +460,13 @@ export async function correctOperationFinancials(actor: Actor, operationId: stri
         budgetLines: op.budgetLines.map((l) => ({ category: l.category, amount: l.amount })),
       },
       after: { ...input, acquisitionBudget: budget, status },
-      reason,
+      reason: motif,
     });
     await notifyInvestors(
       tx,
       op.id,
       `Correction financière : ${op.title}`,
-      `Les conditions financières de l'opération ont été corrigées (contribution de l'entreprise : ${formatMoney(input.companyContribution)}, montant recherché : ${formatMoney(input.investorTarget)}). Motif : ${reason}`,
+      `Les conditions financières de l'opération ont été corrigées (contribution de l'entreprise : ${formatMoney(input.companyContribution)}, montant recherché : ${formatMoney(input.investorTarget)}). Motif : ${motif}`,
       op.slug,
     );
   });

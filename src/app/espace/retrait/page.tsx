@@ -7,7 +7,7 @@ import { WITHDRAWAL_STATUS_LABELS, formatDateTime } from "@/lib/labels";
 import { formatMoney } from "@/lib/money";
 import { cancelWithdrawalAction } from "@/app/actions/investor";
 import { WithdrawalWizard } from "@/components/withdrawal-wizard";
-import { StepperTermine } from "@/components/stepper";
+import { StepperTermine, ETAPES_RETRAIT_LIBELLES } from "@/components/stepper";
 import { ActionForm } from "@/components/action-form";
 import { Badge, Empty, Notice, PageHeader, Section, Stat } from "@/components/ui";
 import type { WithdrawalStatus } from "@/lib/domain/enums";
@@ -37,7 +37,7 @@ export default async function WithdrawalPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader title="Retirer des fonds" subtitle="Parcours guidé en 4 étapes — transfert Mobile Money vers le bénéficiaire de votre choix." />
+      <PageHeader title="Retirer des fonds" subtitle="3 étapes — transfert Mobile Money vers le bénéficiaire de votre choix." />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Solde disponible" value={formatMoney(summary.available)} hint="Retirable immédiatement" emphasis />
@@ -47,17 +47,11 @@ export default async function WithdrawalPage({ searchParams }: { searchParams: P
 
       {confirme && (
         <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
-          <StepperTermine />
+          <StepperTermine etapes={ETAPES_RETRAIT_LIBELLES} />
           <h2 className="text-lg font-bold text-emerald-900">Demande de retrait enregistrée — merci&nbsp;!</h2>
           <p className="mt-2 text-sm text-emerald-900">
-            Référence unique : <span className="font-mono font-bold">{sp.confirmee}</span> — conservez-la pour tout échange avec l&apos;assistance.
+            Référence de suivi : <span className="font-mono font-bold">{sp.confirmee}</span> — le montant est réservé, notre équipe effectue le transfert puis vous notifie.
           </p>
-          <ul className="mt-3 list-inside list-disc space-y-1 text-sm text-emerald-900">
-            <li>Statut actuel : <strong>« En attente »</strong> — visible dans votre historique ci-dessous.</li>
-            <li>Le montant est <strong>réservé</strong> sur votre portefeuille : il ne peut plus être investi tant que le transfert n&apos;est pas effectué.</li>
-            <li>Notre équipe vérifie puis transfère les fonds — vous recevez une notification à chaque étape (approuvé, payé, refusé avec motif).</li>
-            <li>Vous pouvez annuler une demande encore « En attente » : le montant réservé est alors recrédité automatiquement.</li>
-          </ul>
         </div>
       )}
 

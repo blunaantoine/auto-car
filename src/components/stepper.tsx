@@ -2,13 +2,18 @@
 
 // Indicateur de progression du parcours (dépôt / retrait) : étapes numérotées,
 // barre visuelle, adaptée au mobile comme à l'ordinateur.
-const ETAPES = ["Montant", "Moyen de paiement", "Paiement", "Récapitulatif", "Confirmation"];
+// Les parcours durent 3 étapes effectives ; la 4e case est l'écran de
+// confirmation rendu par la page après enregistrement.
 
-export function Stepper({ courant }: { courant: number }) {
+const ETAPES_DEFAUT = ["Montant", "Paiement", "Récapitulatif", "Confirmation"];
+const ETAPES_RETRAIT = ["Montant", "Réception", "Récapitulatif", "Confirmation"];
+
+export function Stepper({ courant, etapes }: { courant: number; etapes?: readonly string[] }) {
+  const labels = etapes ?? ETAPES_DEFAUT;
   return (
     <ol className="mb-6" aria-label="Progression du parcours">
       <li className="flex items-center">
-        {ETAPES.map((label, i) => {
+        {labels.map((label, i) => {
           const fait = i < courant;
           const actif = i === courant;
           return (
@@ -32,7 +37,7 @@ export function Stepper({ courant }: { courant: number }) {
                   {label}
                 </span>
               </div>
-              {i < ETAPES.length - 1 && (
+              {i < labels.length - 1 && (
                 <div aria-hidden className={`mx-1.5 h-0.5 flex-1 rounded sm:mx-2 ${fait ? "bg-accent/50" : "bg-line"}`} />
               )}
             </div>
@@ -43,7 +48,10 @@ export function Stepper({ courant }: { courant: number }) {
   );
 }
 
-/** Version statique pour un écran de confirmation rendu côté serveur (étape 5). */
-export function StepperTermine() {
-  return <Stepper courant={ETAPES.length} />;
+/** Version statique pour un écran de confirmation rendu côté serveur. */
+export function StepperTermine({ etapes }: { etapes?: readonly string[] }) {
+  const labels = etapes ?? ETAPES_DEFAUT;
+  return <Stepper courant={labels.length} etapes={labels} />;
 }
+
+export const ETAPES_RETRAIT_LIBELLES = ETAPES_RETRAIT;

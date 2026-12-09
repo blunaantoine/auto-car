@@ -151,7 +151,7 @@ export default async function Deposits({ searchParams }: { searchParams: Promise
                 <ActionForm action={financeDepositAction} className="mt-3 flex flex-wrap items-end gap-2">
                   <input type="hidden" name="depositId" value={d.id} />
                   <input type="hidden" name="filtre" value={filtre} />
-                  <input name="note" className="input max-w-sm py-1.5" placeholder="Note / motif (obligatoire pour rejeter ou demander des informations)" />
+                  <input name="note" className="input max-w-sm py-1.5" placeholder="Note (facultatif)" />
                   {d.status !== "AWAITING_AGENT" && d.confirmedAt && <button name="decision" value="VALIDATE" className="btn-accent px-3 py-1.5">Valider et créditer</button>}
                   {d.status !== "DISPUTED" && <button name="decision" value="DISPUTE" className="btn-ghost px-3 py-1.5">Demander des informations</button>}
                   <button name="decision" value="REJECT" className="btn-danger px-3 py-1.5">Rejeter</button>
