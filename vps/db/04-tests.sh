@@ -14,7 +14,11 @@ DOMAIN="${1:-interglobe.duckdns.org}"
 APP_ENV="${APP_ENV:-/opt/interglobe/app/.env}"
 APP_DIR="${APP_DIR:-/opt/interglobe/app}"
 DB_DEFAULT="/var/local/interglobe/data/interglobe.db"
-DB_FILE="${DB_FILE:-$(grep -oP 'DATABASE_URL="file:\K[^"]+' "$APP_ENV" 2>/dev/null || echo "$DB_DEFAULT")}"
+# Chemin SANS la partie requête : le .env de production contient
+# DATABASE_URL="file:/var/local/interglobe/data/interglobe.db?connection_limit=1"
+# → motif [^?"]+ (identique à 03-sauvegardes.sh et 05-application.sh), sinon
+# « ?connection_limit=1 » se retrouvait dans le chemin et la base semblait absente.
+DB_FILE="${DB_FILE:-$(grep -oP 'DATABASE_URL="file:\K[^?"]+' "$APP_ENV" 2>/dev/null || echo "$DB_DEFAULT")}"
 PORT="${PORT:-3011}"
 
 command -v sqlite3 >/dev/null 2>&1 || apt-get install -y -qq sqlite3 >/dev/null

@@ -15,7 +15,8 @@ set -euo pipefail
 
 APP_ENV="${APP_ENV:-/opt/interglobe/app/.env}"
 DB_DEFAULT="/var/local/interglobe/data/interglobe.db"
-DB_FILE="${DB_FILE:-$(grep -oP 'DATABASE_URL="file:\K[^"]+' "$APP_ENV" 2>/dev/null || echo "$DB_DEFAULT")}"
+# Chemin SANS la partie requête (cf. 04-tests.sh) : motif [^?"]+ comme 03-sauvegardes.sh.
+DB_FILE="${DB_FILE:-$(grep -oP 'DATABASE_URL="file:\K[^?"]+' "$APP_ENV" 2>/dev/null || echo "$DB_DEFAULT")}"
 TEST_DB="${TEST_DB:-/tmp/interglobe_restauration_test.db}"
 DEST="${DEST:-/var/backups/interglobe}"
 
