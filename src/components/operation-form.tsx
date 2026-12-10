@@ -5,6 +5,7 @@ import { ActionForm, Field, TextArea } from "./action-form";
 import { AiVehicleAnalyzer } from "./ai-vehicle-analyzer";
 import { BudgetCheck } from "./budget-check";
 import { PhotoFilesField } from "./photo-files-field";
+import { SaisieIntelligente } from "./saisie-intelligente";
 
 const BUDGET = ["ACQUISITION", "TRANSPORT", "PARTS", "LABOR", "ADMIN_FEES", "OTHER"] as const;
 
@@ -26,6 +27,7 @@ export function OperationForm({
       {op && <input type="hidden" name="operationId" value={op.id} />}
       <fieldset className="card space-y-4">
         <legend className="px-1 text-lg font-semibold text-ink">Véhicule</legend>
+        {!op && <SaisieIntelligente profilId="operation" />}
         {!op && <AiVehicleAnalyzer />}
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Marque" name="make" defaultValue={v?.make} required />
