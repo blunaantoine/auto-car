@@ -80,4 +80,4 @@ echo
 echo "✓ Nettoyage terminé."
 echo "  Reste à faire (manuel, facultatif) : supprimer le sous-domaine « interglobe-db »"
 echo "  dans votre panneau DuckDNS. NE SUPPRIMEZ PAS « interglobe » : c'est celui de l'application."
-echo "  Vérification finale : bash /opt/interglobe/bin/../db/04-tests.sh"
+echo "  Vérification finale : bash /opt/interglobe/app/vps/db/04-tests.sh"

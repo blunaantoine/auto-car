@@ -4,6 +4,10 @@
 # Exécution (root sur le VPS) :  bash 04-tests.sh [domaine]
 #   bash 04-tests.sh                    # vérifications locales + HTTPS interglobe.duckdns.org
 #   bash 04-tests.sh mon-domaine.duckdns.org
+#
+# NB : la racine « / » redirige par conception (HTTP 30x) chaque visiteur vers
+# son espace (cf. src/app/page.tsx) : les vérifications d'accueil acceptent un
+# code 2xx OU 3xx, et la page /connexion doit répondre 200.
 set -uo pipefail
 
 DOMAIN="${1:-interglobe.duckdns.org}"
@@ -22,7 +26,12 @@ bad()  { echo "   → FAIL : $1"; fail=1; }
 
 echo "== 1. Application locale (127.0.0.1:${PORT}) =="
 code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/" || true)
-[ "$code" = "200" ] && ok "accueil HTTP 200" || bad "accueil HTTP ${code:-?}"
+case "$code" in
+  2*|3*) ok "accueil HTTP ${code} (200 direct ou redirection 30x normale)" ;;
+  *)     bad "accueil HTTP ${code:-?}" ;;
+esac
+code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/connexion" || true)
+[ "$code" = "200" ] && ok "/connexion HTTP 200" || bad "/connexion HTTP ${code:-?}"
 
 echo "== 2. Sonde de santé de la base (token du .env) =="
 token=$(grep -oP 'DB_HEALTH_TOKEN="\K[^"]+' "$APP_ENV" 2>/dev/null || true)
@@ -65,7 +74,12 @@ systemctl is-enabled "pm2-interglobe" >/dev/null 2>&1 && ok "service pm2-intergl
 
 echo "== 9. HTTPS public (https://${DOMAIN}) =="
 code=$(curl -s -o /dev/null -w '%{http_code}' "https://${DOMAIN}/" || true)
-[ "$code" = "200" ] && ok "accueil public HTTP 200" || bad "accueil public HTTP ${code:-?} (vérifiez le vhost et le certificat)"
+case "$code" in
+  2*|3*) ok "accueil public HTTP ${code} (200 direct ou redirection 30x normale)" ;;
+  *)     bad "accueil public HTTP ${code:-?} (vérifiez le vhost et le certificat)" ;;
+esac
+code=$(curl -s -o /dev/null -w '%{http_code}' "https://${DOMAIN}/connexion" || true)
+[ "$code" = "200" ] && ok "page de connexion publique HTTP 200" || bad "connexion publique HTTP ${code:-?} (vérifiez le vhost et le certificat)"
 
 echo
 [ "$fail" = 0 ] && echo "✓ Toutes les vérifications sont passées." || { echo "✗ Des vérifications ont échoué — voir ci-dessus."; exit 1; }

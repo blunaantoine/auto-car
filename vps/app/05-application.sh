@@ -106,7 +106,7 @@ MSG
 fi
 grep -q '^DATABASE_URL="file:' "${APP_DIR}/.env" || { echo "✗ DATABASE_URL doit pointer vers un fichier SQLite (file:...). Vérifiez le .env."; exit 1; }
 # Chemin SANS la partie requête (?connection_limit=1 n'appartient pas au nom de fichier).
-DB_FILE="$(grep -oP 'DATABASE_URL="file:\K[^"?]+' "${APP_DIR}/.env")"
+DB_FILE="$(grep -oP 'DATABASE_URL="file:\K[^"]+?' "${APP_DIR}/.env" 2>/dev/null || grep -oP 'DATABASE_URL="file:\K[^"]+' "${APP_DIR}/.env")"
 DB_DIR="$(dirname "$DB_FILE")"
 mkdir -p "$DB_DIR"
 chown -R "$APP_USER:$APP_USER" "$DB_DIR"
@@ -144,4 +144,4 @@ echo "✓ Application « interglobe » sous pm2 — 127.0.0.1:${PORT} · répons
 echo "  Base     : $DB_FILE (persistante, sauvegardée par 03-sauvegardes.sh)"
 echo "  Logs     : ${LOG_DIR}/app-out.log · ${LOG_DIR}/app-err.log"
 echo "  Service  : systemctl status pm2-${APP_USER}"
-echo "  Suite    : bash $(dirname "$0")/06-nginx-https.sh · bash ../db/04-tests.sh"
+echo "  Suite    : bash $(dirname "$0")/06-nginx-https.sh · bash ${APP_DIR}/vps/db/04-tests.sh"
