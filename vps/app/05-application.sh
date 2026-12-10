@@ -144,4 +144,4 @@ echo "✓ Application « interglobe » sous pm2 — 127.0.0.1:${PORT} · répons
 echo "  Base     : $DB_FILE (persistante, sauvegardée par 03-sauvegardes.sh)"
 echo "  Logs     : ${LOG_DIR}/app-out.log · ${LOG_DIR}/app-err.log"
 echo "  Service  : systemctl status pm2-${APP_USER}"
-echo "  Suite    : bash $(dirname "$0")/06-nginx-https.sh · bash ../db/04-tests.sh"
+echo "  Suite    : bash $(dirname "$0")/06-nginx-https.sh · bash ${APP_DIR}/vps/db/04-tests.sh"

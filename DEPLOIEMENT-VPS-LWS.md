@@ -99,9 +99,17 @@ curl -fsSLO https://raw.githubusercontent.com/blunaantoine/auto-car/main/vps/db/
 bash 04-tests.sh
 ```
 
+Ou, sans téléchargement, la copie du clone (toujours alignée sur le code déployé) :
+
+```bash
+bash /opt/interglobe/app/vps/db/04-tests.sh
+```
+
 Vérifie : application locale, sonde `/api/sante-db`, intégrité de la base, présence des
 triggers d'immuabilité, équilibre comptable, pays de départ, table `StoredFile`, pm2 et
-démarrage automatique, page publique HTTPS.
+démarrage automatique, page publique HTTPS. La racine `/` redirige par conception
+(HTTP 30x) chaque visiteur vers son espace : les vérifications d'accueil acceptent
+2xx ou 3xx, et la page `/connexion` doit répondre 200.
 
 ## 7. Nettoyage de l'ancienne infrastructure PostgreSQL (si applicable)
 
