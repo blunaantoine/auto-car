@@ -106,7 +106,7 @@ MSG
 fi
 grep -q '^DATABASE_URL="file:' "${APP_DIR}/.env" || { echo "✗ DATABASE_URL doit pointer vers un fichier SQLite (file:...). Vérifiez le .env."; exit 1; }
 # Chemin SANS la partie requête (?connection_limit=1 n'appartient pas au nom de fichier).
-DB_FILE="$(grep -oP 'DATABASE_URL="file:\K[^"]+?' "${APP_DIR}/.env" 2>/dev/null || grep -oP 'DATABASE_URL="file:\K[^"]+' "${APP_DIR}/.env")"
+DB_FILE="$(grep -oP 'DATABASE_URL="file:\K[^"]+?' "${APP_DIR}/.env")"
 DB_DIR="$(dirname "$DB_FILE")"
 mkdir -p "$DB_DIR"
 chown -R "$APP_USER:$APP_USER" "$DB_DIR"
